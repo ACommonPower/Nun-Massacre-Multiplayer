@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Install (Windows)</AssemblyName>
+    <RootNamespace>NunMPInstall</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DebugType>none</DebugType>
+    <ApplicationIcon>../art/icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Payload Condition="'$(Payload)' == ''">mod.zip</Payload>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Core.cs;Window.cs" />
+    <EmbeddedResource Include="$(Payload)" LogicalName="mod.zip" />
+    <EmbeddedResource Include="../art/banner.png" LogicalName="banner.png" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Windows.Forms;System.Drawing;System.IO.Compression" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+# build output
+bin/
+obj/
+dist/
+.cache/
+shots/
+# binaries are not kept here (see THIRD-PARTY.md)
+*.dll
+*.pdb
+*.exe
+*.zip
+# never commit game files or decompiled code
+decomp/
+Nun Massacre_Data/
+# system files
+.DS_Store
+Thumbs.db
+__pycache__/

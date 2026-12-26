@@ -1,0 +1,43 @@
+# Changes
+
+## 0.8.1
+
+- Rejoining a running game no longer brings back lost lives, with or without Steam.
+
+## 0.8.0
+
+**New**
+- Steam is no longer needed. The host sends a code, the others join with it. Works between Mac and Windows, at home and over the internet.
+- If a router blocks a friend, a second code gets them in.
+- Everything between the players is encrypted.
+- Hosting through Steam is still there when Steam is running.
+
+## 0.7.0
+
+**New**
+- Mac version. Mac and Windows play together.
+- Installers for both.
+- Menus in the game's own look. Messages in the right corner. The lobby page shows who is in: name, host, character, connection, and who is playing or back in the menu.
+- Twelve characters, names to choose from.
+- Down and help up. Scared and tired movement.
+- The host can leave: the game goes on with the player who joined first.
+- Direct connections between all players.
+- The nun: goes to sounds, remembers whom she saw, does not camp, leaves a break after a kill.
+- Extra options: safe places are not safe, stalking, no sounds.
+
+**Fixed**
+- The last puzzles of both main endings were never shared. Everybody now gets the same ending.
+- A player lying down in the coffin pulled everybody in.
+- The spare lighters did not light candles, ropes or the cage.
+- No spare lighters or walkie-talkies in the Carnival, Backrooms and PDM scenarios, or with random item locations.
+- No walkie-talkies on Extreme.
+- A step done right after a friend's step on the same thing was not shared.
+- The microphone reached the nun's ears while the talk key was not held.
+- Items of players who left were lost.
+- Barbed wire and the acid vent ended the round for everybody.
+- Players or items that fell out of the building were lost.
+- The view could tip upside down: after a very fast mouse movement, or when the nun let go of you too early.
+- Mac: doors and lids are dragged as on Windows, where the dot points. Doors no longer come off their hinges.
+
+**Removed**
+- The character taken from Power Drill Massacre.

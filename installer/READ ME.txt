@@ -1,0 +1,18 @@
+NUN MASSACRE MULTIPLAYER
+
+Needs Nun Massacre (Definitive Edition, 8 June 2022).
+Everybody needs the same version of the game and the mod.
+
+MAC
+1. Open "Install".
+2. If it is blocked: System Settings > Privacy & Security > Open Anyway.
+3. Press INSTALL.
+
+WINDOWS
+1. Open "Install (Windows)".
+2. If it is blocked: More info > Run anyway.
+3. Press INSTALL.
+
+PLAY
+1. Start the game. If it asks about network access: Allow.
+2. Choose MULTIPLAYER. One person hosts, the others join with the code.

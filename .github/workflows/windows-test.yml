@@ -1,0 +1,29 @@
+# Tries the Windows download on a real Windows machine: install, play button, remove. Started by hand (Actions > Windows installer > Run workflow).
+name: Windows installer
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the newest release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern "*Windows*.zip" --dir "$env:RUNNER_TEMP\dl"; if ($LASTEXITCODE) { exit 1 }
+      - name: Install, play, remove
+        shell: powershell
+        run: ./tools/windows-test.ps1 -Downloads "$env:RUNNER_TEMP\dl" -Pictures "$env:RUNNER_TEMP\pictures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore

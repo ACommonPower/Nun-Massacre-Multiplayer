@@ -1,0 +1,89 @@
+![Nun Massacre Multiplayer](installer/art/banner.png)
+
+# Nun Massacre Multiplayer
+
+Unofficial co-op mod for **Nun Massacre (Definitive Edition)** by Puppet Combo. 2 to 8 players, Mac and Windows together. Steam is not needed.
+
+> Not affiliated with or endorsed by Puppet Combo. You need your own copy of the game. No game files are included.
+
+![The characters](docs/characters.png)
+
+## Install
+
+You need Nun Massacre Definitive Edition (8 June 2022, from [itch.io](https://puppetcombo.itch.io/nun-massacre)).
+Everybody needs the same version of the game and of the mod.
+
+| Mac | Windows |
+|---|---|
+| 1. Download the **Mac** zip from *Releases* and unzip it | 1. Download the **Windows** zip from *Releases* and unzip it |
+| 2. Open **Install** and press INSTALL | 2. Open **Install (Windows)** and press INSTALL |
+| If it is blocked: System Settings › Privacy & Security › Open Anyway | If it is blocked: More info › Run anyway |
+
+![The installer](docs/installer.png)
+
+The Mac installer makes a separate copy of the game. The Windows installer adds the mod to the game folder. REMOVE takes it out again.
+
+## Play
+
+1. Start the game. If the computer asks about network access, allow it.
+2. Choose **MULTIPLAYER** in the main menu.
+3. One person hosts and sends the lobby code to the others. They choose **Join with a code**.
+
+**A friend can't get in?** After a few seconds their game shows a second code. They send it to the host, who types it under **Friend can't get in?**.
+If that fails too, let somebody else host, or open UDP port 27963 in the host's router.
+
+**With Steam running** you can also choose **Host through Steam**. That works through every router, but everybody needs Steam and has to be friends there. Steam then shows "Spacewar", its free test app.
+
+| Key | |
+|---|---|
+| **V** | talk (nearby players hear you, and so can she) |
+| **B** | talk on the walkie-talkie |
+| **Left mouse button**, held | help a friend who is down |
+| **Space**, held | give up when you are down |
+| **F3** | connection details |
+
+![Menus](docs/menus.png)
+
+## What it does
+
+**Together**
+- Doors, locks, puzzles, items, lights and endings are shared. When one of you reaches an ending, everybody gets it.
+- One lighter and one walkie-talkie per player, right where the game's own lighter is.
+- Beaten down, you can crawl, and a friend can help you up. If nobody comes it costs a life.
+- Barbed wire and the acid vent cost one life and only hit the player who fell in.
+- Someone leaves: their items stay where they were. The host leaves: the player who joined first takes over.
+- Twelve characters. Names and characters are never used twice.
+- Players connect directly to each other, encrypted. If two of them can't reach each other, another player passes the data on.
+
+**The nun**
+- Her senses, speeds and damage are the game's own, per difficulty.
+- She goes after one person at a time and rarely gives up.
+- She walks to where a sound came from and searches there.
+- If she has kept a group stuck for long, she goes somewhere else for a while.
+- After she got somebody the others have a short break: long on Easy, none on Extreme.
+
+**Extra options** (hidden until the host opens them)
+- She crawls and jumps to places that are normally safe. She stalks. She ignores sounds. One of you plays her.
+- Lives per player or shared, helping up on or off, what happens without lives.
+
+## Known limits
+
+- You can join or rejoin a running round, except when one of you plays the nun.
+- Without Steam, two very strict routers (some mobile hotspots, school and company networks) can't be connected.
+- Without Steam, the players' computers know each other's internet address. Only give the lobby code to people you trust.
+- To find its own address, the game asks a public server of Google, Cloudflare or Twilio.
+
+## Build it yourself
+
+Needs a Mac, the .NET SDK 8 and your own copy of the game. `tools/make.sh` lists the folders it wants and builds both downloads into `dist/`.
+`tools/characters/` builds the character models. `tools/nettest/` tests the connections through imitated home routers. `src/Bridge.cs` and `src/Bot.cs` are only active with `NUNMP_DEV=1`: they drive test copies of the game.
+
+## Credits
+
+Based on [Nun Massacre Multiplayer](https://github.com/Solendor-S/Nun-Massacre-Multiplayer) 0.6.4 by Solendor-S (MIT).
+Nun Massacre is by [Puppet Combo](https://puppetcombo.itch.io/). Please buy the game.
+Libraries and models: see [THIRD-PARTY.md](THIRD-PARTY.md).
+
+## License
+
+[MIT](LICENSE) for the code in this repository. The game and the libraries keep their own licenses.

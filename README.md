@@ -17,7 +17,14 @@ Everybody needs the same version of the game and of the mod.
 |---|---|
 | 1. Download the **Mac** zip from *Releases* and unzip it | 1. Download the **Windows** zip from *Releases* and unzip it |
 | 2. Open **Install** and press INSTALL | 2. Open **Install (Windows)** and press INSTALL |
-| If it is blocked: System Settings › Privacy & Security › Open Anyway | If it is blocked: More info › Run anyway |
+| If it says **“Install” Not Opened**: see below | If it is blocked: More info › Run anyway |
+
+**“Install” Not Opened** (Mac, once per download)
+1. Click **Done**, not *Move to Trash*.
+2. Open System Settings › Privacy & Security, scroll down and click **Open Anyway**.
+3. Confirm, then press INSTALL.
+
+macOS shows this for apps that are not registered with Apple. Only open an installer you got from here.
 
 ![The installer](docs/installer.png)
 

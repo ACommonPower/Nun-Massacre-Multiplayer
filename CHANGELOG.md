@@ -1,5 +1,25 @@
 # Changes
 
+## 0.9.0
+
+**New**
+- Two players fit under one bed.
+- Whistle with **G**.
+- Sound goes around corners and through doorways. Walls, floors and closed doors muffle it. You hear the other players' footsteps.
+- The nun hears that way too. Can be switched off in the extra options.
+- New walking, running, crouching and stairs for the characters: their feet stay where they step.
+
+**Fixed**
+- Bad connections: other players no longer stutter or freeze, and important things arrive sooner.
+- A door could stand open for one player and shut for another.
+- When the nun found somebody under a bed who wasn't the host, she kept flipping it without catching them.
+- The statue head hung in the air for the others after somebody took it.
+- As the nun, dragging takes the player you look at.
+- The clock's secret wall opens for everybody, not only for the player who solved it.
+- Picking a lock, the padlock, the sink and the clock: only the player using them controls them. Before, the others could break it off or lose a paperclip.
+- The lounge door's bolt is shared, thrown things come to rest at the same place for everybody, and rocks no longer vanish.
+- **MULTIPLAYER** is always in the pause menu.
+
 ## 0.8.1
 
 - Rejoining a running game no longer brings back lost lives, with or without Steam.

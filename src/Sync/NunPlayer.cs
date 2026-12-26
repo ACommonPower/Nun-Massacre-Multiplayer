@@ -183,7 +183,7 @@ namespace NunMP.Sync
                 {
                     var cam = Camera.main.transform;
                     var look = Physics.Raycast(cam.position, cam.forward, out var h, 3f) ? h.point : cam.position + cam.forward * 2f;
-                    var hider = PlayerSync.Puppets.Values.FirstOrDefault(p => p && (p.Flags & PlayerFlags.Hiding) != 0 && Vector3.Distance(p.transform.position, look) < 2.5f);
+                    var hider = PlayerSync.Puppets.Values.Where(p => p && (p.Flags & PlayerFlags.Hiding) != 0 && Vector3.Distance(p.transform.position, look) < 2.5f).OrderBy(p => Vector3.Distance(p.transform.position, look)).FirstOrDefault();
                     if (hider) { var s = hider.Slot; cdPull = Time.time + PullCdHit; NunMode.Send(NEv.Pull, w => w.Write(s)); Say("Found you."); }
                     else { cdPull = Time.time + PullCdMiss; Say($"Nobody there. ({PullCdMiss:0}s)"); }
                 }

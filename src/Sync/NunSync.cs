@@ -155,7 +155,7 @@ namespace NunMP.Sync
         void ClientDrive()
         {
             StopAI(keepAgent: false);
-            if (!interp.Sample(out var p, out var yaw)) return;
+            if (!interp.Sample(out var p, out var yaw, out _)) return;
             Killer.transform.SetPositionAndRotation(p, Quaternion.Euler(0, yaw, 0));
             anim.SetFloat("Forward", fwd); anim.SetFloat("Turn", turn);
             anim.SetBool("Crouch", crouch); anim.SetBool("Attack", attack);

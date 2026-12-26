@@ -55,7 +55,7 @@ namespace NunMP.Sync
 
         static void Aim(Vector3 her)
         {
-            float far = Vector3.Distance(her, raw) + Mathf.Abs(her.y - raw.y) * 2f, blur = Mathf.Clamp((far - 3f) * 0.12f * (6f / Mathf.Max(3f, loud)), 0f, 3f);
+            float far = Vector3.Distance(her, raw) + Mathf.Abs(her.y - raw.y) * 2f, blur = Rules.RealEars ? Mathf.Clamp01(far / 6f) * 3.2f * Acoustics.Blur * Acoustics.Blur : Mathf.Clamp((far - 3f) * 0.12f * (6f / Mathf.Max(3f, loud)), 0f, 3f);
             spot = raw;
             for (int i = 0; i < 6; i++)
             {

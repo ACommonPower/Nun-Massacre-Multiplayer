@@ -229,7 +229,7 @@ namespace NunMP.Sync
             foreach (var s in speakers.Values)
                 if (s && s.Talking && !s.Dead)
                 {
-                    var sp = cam.WorldToScreenPoint(s.transform.position + Vector3.up * 0.5f);
+                    var sp = cam.WorldToScreenPoint(s.Mouth + Vector3.up * 0.5f);
                     if (sp.z > 0 && sp.z < 40) UI.Hud.Text("))", sp.x * UI.Hud.PerPixel, (Screen.height - sp.y) * UI.Hud.PerPixel, TextAnchor.MiddleCenter, 16);
                 }
         }
@@ -241,7 +241,7 @@ namespace NunMP.Sync
 
     public class Speaker : MonoBehaviour
     {
-        public byte Slot;
+        public byte Slot; public Vector3 Mouth => mouth;
         public bool Dead, Talking, IsRadio;
         AudioDistortionFilter dist; AudioEchoFilter echo; AudioHighPassFilter hp;
         bool demonOn;
@@ -254,8 +254,9 @@ namespace NunMP.Sync
         float lastFeed, nextEnv;
         readonly object gate = new object();
         static AudioMixerGroup mixer;
+        public static AudioMixerGroup Mixer => mixer ? mixer : mixer = Resources.FindObjectsOfTypeAll<AudioMixerGroup>().FirstOrDefault(g => g.name == "Foley");
         static readonly byte[] pcm = new byte[Voice.Rate * 2 * 2];
-        string room = "-"; int walls;
+        string room = "-"; int walls; Vector3 mouth; float high = 1.6f; readonly Acoustics.Spot spot = new Acoustics.Spot();
 
         public static Speaker Create(byte slot, bool radio = false)
         {
@@ -264,13 +265,12 @@ namespace NunMP.Sync
             var s = go.AddComponent<Speaker>();
             s.Slot = slot;
             s.src = go.AddComponent<AudioSource>();
-            if (!mixer) mixer = Resources.FindObjectsOfTypeAll<AudioMixerGroup>().FirstOrDefault(g => g.name == "Foley");
-            s.src.outputAudioMixerGroup = mixer;
+            s.src.outputAudioMixerGroup = Mixer;
             s.src.clip = AudioClip.Create("voice" + slot, Voice.Rate, 1, Voice.Rate, true, s.OnRead);
             s.src.loop = true;
             s.src.spatialBlend = 1f;
             s.src.rolloffMode = AudioRolloffMode.Logarithmic;
-            s.src.minDistance = 1.5f; s.src.maxDistance = 30f;
+            s.src.minDistance = 1.5f; s.src.maxDistance = 60f;
             s.src.dopplerLevel = 0;
             s.lp = go.AddComponent<AudioLowPassFilter>(); s.lp.cutoffFrequency = 22000;
             s.rev = go.AddComponent<AudioReverbFilter>(); s.rev.reverbPreset = AudioReverbPreset.Off;
@@ -380,7 +380,6 @@ namespace NunMP.Sync
                 dist.distortionLevel = 0.6f; dist.enabled = true;
                 if (!echo) echo = gameObject.AddComponent<AudioEchoFilter>();
                 echo.delay = 90; echo.decayRatio = 0.3f; echo.wetMix = 0.3f; echo.dryMix = 1f; echo.enabled = true;
-                src.maxDistance = 40f;
             }
             else { if (dist) dist.enabled = false; if (echo) echo.enabled = false; }
         }
@@ -398,11 +397,11 @@ namespace NunMP.Sync
             Demon(NunMode.Active && Slot == Rules.NunSlot);
             if (Dead) { src.spatialBlend = 0; lp.cutoffFrequency = 22000; rev.reverbPreset = AudioReverbPreset.Off; return; }
             src.spatialBlend = 1;
-            if (PlayerSync.Puppets.TryGetValue(Slot, out var p) && p) transform.position = p.transform.position + Vector3.up * 1.6f;
-            else if (demonOn && NunSync.Killer) transform.position = NunSync.Killer.transform.position + Vector3.up * 1.7f;
+            if (PlayerSync.Puppets.TryGetValue(Slot, out var p) && p) { mouth = p.Mouth; high = p.EyeNow; }
+            else if (demonOn && NunSync.Killer) { mouth = NunSync.Killer.transform.position + Vector3.up * 1.7f; high = 1.7f; }
+            spot.Place(transform, lp, mouth, high, demonOn ? 3200 : 22000); walls = spot.Last.walls + spot.Last.doors + spot.Last.floors;
             if (Time.unscaledTime < nextEnv) return;
             nextEnv = Time.unscaledTime + 0.3f;
-            Occlusion();
             Room(p);
         }
 
@@ -420,21 +419,9 @@ namespace NunMP.Sync
             }
         }
 
-        void Occlusion()
-        {
-            var cam = Camera.main;
-            if (!cam) return;
-            var from = cam.transform.position; var to = transform.position;
-            walls = Physics.RaycastAll(from, (to - from).normalized, Vector3.Distance(from, to), EnvMask, QueryTriggerInteraction.Ignore)
-                .Count(h => !h.transform.IsChildOf(cam.transform.root));
-            walls = Mathf.Min(walls, 3);
-            lp.cutoffFrequency = demonOn ? Mathf.Min(3200, walls == 0 ? 3200 : walls == 1 ? 1500 : 800) : walls == 0 ? 22000 : walls == 1 ? 1800 : walls == 2 ? 900 : 500;
-            src.volume = walls == 0 ? 1f : walls == 1 ? 0.7f : walls == 2 ? 0.45f : 0.3f;
-        }
-
         void Room(Puppet p)
         {
-            var at = transform.position;
+            var at = mouth;
             if (p && (p.Flags & PlayerFlags.InVent) != 0) { Set(AudioReverbPreset.SewerPipe, "vent"); return; }
             bool roof = Physics.Raycast(at, Vector3.up, 25f, EnvMask, QueryTriggerInteraction.Ignore);
             if (!roof) { Set(AudioReverbPreset.Plain, "outside"); return; }

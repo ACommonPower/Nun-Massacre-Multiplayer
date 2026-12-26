@@ -19,7 +19,8 @@ namespace NunMP.Sync
         static Puppet patient; static float helping;
         static bool told; static float toldAt;
         static Rewired.Player Keys => Rewired.ReInput.players.GetPlayer(0);
-        public static bool Protected => Active || Time.time < graceUntil;
+        public static bool God;
+        public static bool Protected => God || Active || Time.time < graceUntil;
         public static string Debug => $"down={Active} left={left:0} helper={helper} helpedFor={helpedFor:0.0} | patient={(patient ? patient.Slot.ToString() : "-")} helping={helping:0.0}";
         public static bool TestHold;
 
@@ -46,6 +47,7 @@ namespace NunMP.Sync
         {
             static bool Prefix(LivesSystem __instance)
             {
+                if (GameFlow.InGame) Hands.LeaveAll();
                 if (real || !GameFlow.InGame || !Rules.Revive) return true;
                 if (Active) return false;
                 var me = PlayerSync.Local;

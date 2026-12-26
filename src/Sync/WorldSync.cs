@@ -13,7 +13,7 @@ using UnityEngine.SceneManagement;
 
 namespace NunMP.Sync
 {
-    public enum WEv : byte { FsmEvent = 3, StateChange, Light, Glass, ItemTaken, ItemThrown, KillerEvent, Cabinet, Move }
+    public enum WEv : byte { FsmEvent = 3, StateChange, Light, Glass, ItemTaken, ItemThrown, KillerEvent, Cabinet }
 
     public static class WorldSync
     {
@@ -23,7 +23,7 @@ namespace NunMP.Sync
         public static bool Built => built;
         public static GameObject RunningOwner => execOwners.Count > 0 ? execOwners.Peek() : null;
         static readonly Dictionary<string, Component> byName = new Dictionary<string, Component>();
-        public static string Digest = "";
+        public static string Digest = ""; public static MoveInteractable[] Doors = new MoveInteractable[0];
         static float buildAt;
 
         public static bool Applying;
@@ -34,7 +34,7 @@ namespace NunMP.Sync
 
         public static bool IsTool(ItemInteractable it) => it.name.Contains("Radar") || it.name.Contains("Flashlight");
 
-        static readonly Regex LocalOnly = new Regex("Vent Death Acid|Killer|CRT|Video_Cameras|Vhs|LoseLife|Death Scene|Intro Outro|Credits|CFV|Snapshot|Enter Building|Can Pass|Player Detect|Warp to|Ending [Tt]rigger|END Lid|RockingChair|EndTrigger|Scare|Ghost|Flashlight|Main menu|Bootup");
+        static readonly Regex LocalOnly = new Regex("Vent Death Acid|Killer(?! Hide Door)|CRT|Video_Cameras|Vhs|LoseLife|Death Scene|Intro Outro|Credits|CFV|Snapshot|Enter Building|Can Pass|Player Detect|Warp to|Ending [Tt]rigger|END Lid|RockingChair|EndTrigger|Scare|Ghost|Flashlight|Main menu|Bootup");
 
         public static void Init()
         {
@@ -43,7 +43,7 @@ namespace NunMP.Sync
             {
                 if (!GameFlow.InGame) return;
                 var ev = (WEv)r.ReadByte();
-                if (ev < WEv.FsmEvent || ev > WEv.Move) return;
+                if (ev < WEv.FsmEvent || ev > WEv.Cabinet) return;
                 Build();
                 Applying = true;
                 try { Apply(ev, r, slot); }
@@ -84,11 +84,29 @@ namespace NunMP.Sync
                         var loose = Loose(id);
                         byName[loose] = byName.ContainsKey(loose) ? null : c;
                     }
+            Doors = byId.Where(k => k.Value is MoveInteractable).OrderBy(k => k.Key, System.StringComparer.Ordinal).Select(k => (MoveInteractable)k.Value).ToArray(); DoorSync.Begin();
             LivesSync.FindFinals();
             uint h = 2166136261;
             foreach (var id in byId.Keys.OrderBy(k => k, System.StringComparer.Ordinal)) foreach (var ch in id) h = (h ^ ch) * 16777619;
             Digest = $"{byId.Count}-{h:x8}";
             Plugin.Log.LogInfo($"world ids: {Digest}");
+        }
+
+        public static IEnumerable<string> Truth()
+        {
+            foreach (var kv in byId.OrderBy(k => k.Key, System.StringComparer.Ordinal))
+            {
+                var c = kv.Value; string v = null; if (!c) { yield return kv.Key + " = gone"; continue; } var p = c.transform.position; bool on = c.gameObject.activeInHierarchy;
+                if (c is StateInteractable s) v = "state " + s.stateIndexCurrent;
+                else if (c is ItemInteractable it) v = on && !Items.Mine(it) ? $"lies {p.x:0} {p.y:0} {p.z:0}" : "taken";
+                else if (c is LightSwitchInteractable l) v = l.isOn ? "on" : "off";
+                else if (c is CabinetsInteractable b) v = b.isOpen ? "open" : "shut";
+                else if (c is HideBedInteractable h) v = h.flipped ? "flipped" : "ok";
+                else if (c is BreakableGlass) v = on ? "whole" : "broken";
+                else if (c is MoveInteractable m) v = $"turned {Quaternion.Angle(Quaternion.identity, m.transform.rotation):0.0} at {p.x:0} {p.z:0}";
+                else if (c is NodeCanvas.StateMachines.FSMOwner f && !LocalOnly.IsMatch(kv.Key)) v = "step " + (on ? f.currentRootStateName : "off");
+                if (v != null) yield return kv.Key + " = " + v;
+            }
         }
 
         public static ItemInteractable MainLighter() =>
@@ -183,7 +201,7 @@ namespace NunMP.Sync
             {
                 w.Write((byte)ev); w.Flush(); long at = w.BaseStream.Position;
                 body(w); w.Flush();
-                if (!Session.IsHost || ev == WEv.Move || !w.BaseStream.CanRead) return;
+                if (!Session.IsHost || !w.BaseStream.CanRead) return;
                 long end = w.BaseStream.Position; w.BaseStream.Position = at;
                 Pace.Progress(ev, new System.IO.BinaryReader(w.BaseStream).ReadString());
                 w.BaseStream.Position = end;
@@ -199,7 +217,7 @@ namespace NunMP.Sync
                     {
                         var name = r.ReadString();
                         var o = Get<GraphOwner>(id);
-                        if (o) { Mark(o.gameObject); o.SendEvent(name); }
+                        if (o) { Hands.Heard(o.gameObject, name); Mark(o.gameObject); o.SendEvent(name); }
                         Plugin.Log.LogInfo($"remote fsm event {name} -> {id} {(o ? "" : "(missing)")}");
                         break;
                     }
@@ -209,12 +227,13 @@ namespace NunMP.Sync
                         var usedId = r.ReadString();
                         Items.Release(usedId);
                         var si = Get<StateInteractable>(id);
+                        if (si && Hands.Refuse(si, slot, idx)) { Plugin.Log.LogInfo($"slot {slot} was too late at {id}"); break; }
                         if (si)
                         {
                             var used = usedId.Length > 0 ? Get<ItemInteractable>(usedId) : null;
                             if (used)
                             {
-                                used.gameObject.SetActive(true);
+                                Items.Loosen(used); used.gameObject.SetActive(true);
                                 var urb = used.GetComponent<Rigidbody>(); if (urb) urb.isKinematic = true;
                                 var ucol = used.GetComponent<Collider>(); if (ucol) ucol.enabled = false;
                                 si.ItemUsed = used;
@@ -227,19 +246,11 @@ namespace NunMP.Sync
                 case WEv.Light: { var l = Get<LightSwitchInteractable>(id); if (l && l.isOn != r.ReadBoolean()) l.Interact(); break; }
                 case WEv.Glass: { var g = Get<BreakableGlass>(id); if (g && g.gameObject.activeInHierarchy) g.BreakGlass(); break; }
                 case WEv.Cabinet: { var c = Get<CabinetsInteractable>(id); if (c) wanted[c] = r.ReadBoolean(); break; }
-                case WEv.Move:
-                    {
-                        var m = Get<MoveInteractable>(id);
-                        var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                        var rot = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                        if (m) DoorSync.Remote(m, pos, rot);
-                        break;
-                    }
                 case WEv.ItemTaken:
                     {
                         var it = Get<ItemInteractable>(id);
                         if (!Items.Claim(id, slot) || !it || Items.Mine(it)) break;
-                        it.gameObject.SetActive(false);
+                        Items.Loosen(it); it.gameObject.SetActive(false);
                         break;
                     }
                 case WEv.ItemThrown:
@@ -261,7 +272,7 @@ namespace NunMP.Sync
             }
         }
 
-        static void Mark(GameObject go) => remoteCtx[go] = Time.time + 8f;
+        public static void Mark(GameObject go) => remoteCtx[go] = Time.time + 8f;
         static bool InRemoteCtx(GameObject go) => go && remoteCtx.TryGetValue(go, out var until) && Time.time < until;
 
         [HarmonyPatch(typeof(Graph), nameof(Graph.SendEvent), typeof(EventData))]
@@ -283,7 +294,7 @@ namespace NunMP.Sync
                 if (!Settled || TaskDepth > 0 || HookDepth > 0 || LocalOnly.IsMatch(PathOf(go.transform))) return;
                 var id = Id(__instance.agent as GraphOwner ?? go.GetComponent<GraphOwner>());
                 if (id == null) return;
-                Plugin.Log.LogInfo($"send fsm event {eventData.name} -> {id}");
+                Plugin.Log.LogInfo($"send fsm event {eventData.name} -> {id}"); Hands.Said(go, eventData.name);
                 Send(WEv.FsmEvent, w => { w.Write(id); w.Write(eventData.name); });
             }
         }
@@ -379,7 +390,7 @@ namespace NunMP.Sync
                 if (LocalOnly.IsMatch(PathOf(__instance.transform))) return;
                 var id = Id(__instance);
                 if (id == null) return;
-                Plugin.Log.LogInfo($"send state {index} -> {id}");
+                Plugin.Log.LogInfo($"send state {index} -> {id}"); Hands.Begin(__instance, index);
                 var usedId = __instance.ItemUsed ? Id(__instance.ItemUsed) ?? "" : "";
                 Send(WEv.StateChange, w => { w.Write(id); w.Write(index); w.Write(usedId); });
             }
@@ -455,7 +466,7 @@ namespace NunMP.Sync
                 var t = __instance.transform;
                 var imp = direction * __instance.throwForce;
                 int ammo = __instance is RevolverInteractable ? RevolverInteractable.Bullets : -1;
-                Items.MayRelease(id, Session.MySlot);
+                Items.MayRelease(id, Session.MySlot); Items.Thrown(__instance);
                 Send(WEv.ItemThrown, w =>
                 {
                     w.Write(id);

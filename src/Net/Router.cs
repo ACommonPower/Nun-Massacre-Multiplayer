@@ -31,14 +31,25 @@ namespace NunMP.Net
         }
 
         public int Port { get; }
+        public static class Bad
+        {
+            public static double Lag, Jitter, Loss, Twice, CutUntil, SpikeEvery, SpikeLen; public static long Sent, Lost; public static bool On => TestMirror != null && (Lag + Jitter + Loss + Twice + SpikeEvery > 0 || CutUntil > Now);
+            static readonly System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew(); public static double Now => w.Elapsed.TotalSeconds; public static readonly Random R = new Random();
+        }
+        readonly List<(double at, Ep to, byte[] b)> late = new List<(double, Ep, byte[])>();
+        void Flush() { for (int i = 0; i < late.Count;) if (late[i].at <= Bad.Now) { var x = late[i]; late.RemoveAt(i); Out(x.to, x.b); } else i++; }
+        void Out(Ep to, byte[] b) { try { s.SendTo(b, 0, b.Length, SocketFlags.None, to.EndPoint); } catch (SocketException) { } catch (ObjectDisposedException) { } }
         public void Send(Ep to, byte[] b)
         {
             if (closed || TestMirror != null && to.Ip != 0x7F000001) return;
-            try { s.SendTo(b, 0, b.Length, SocketFlags.None, to.EndPoint); } catch (SocketException) { } catch (ObjectDisposedException) { }
+            if (!Bad.On) { Out(to, b); return; }
+            Bad.Sent++; if (Bad.CutUntil > Bad.Now || Bad.R.NextDouble() < Bad.Loss) { Bad.Lost++; return; }
+            double hold = Bad.SpikeEvery > 0 && Bad.Now % Bad.SpikeEvery < Bad.SpikeLen ? Bad.SpikeLen - Bad.Now % Bad.SpikeEvery : 0;
+            for (int i = Bad.R.NextDouble() < Bad.Twice ? 2 : 1; i > 0; i--) late.Add((Bad.Now + hold + Bad.Lag + Bad.R.NextDouble() * Bad.Jitter, to, (byte[])b.Clone()));
         }
         public bool Receive(out Ep from, out byte[] b)
         {
-            from = default; b = null;
+            from = default; b = null; if (late.Count > 0) Flush();
             for (int i = 0; i < 100 && !closed; i++)
                 try
                 {
@@ -82,7 +93,7 @@ namespace NunMP.Net
             router = new Router(Port, publicIp);
             return router.Open();
         }
-        public void Close() { closed = true; s.Close(); router?.Close(); }
+        public void Close() { foreach (var x in late) Out(x.to, x.b); late.Clear(); closed = true; s.Close(); router?.Close(); }
     }
 
     public class Router

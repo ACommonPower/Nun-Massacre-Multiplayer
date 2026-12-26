@@ -14,5 +14,5 @@ WINDOWS
 3. Press INSTALL.
 
 PLAY
-1. Start the game. If it asks about network access: Allow.
+1. Start Nun Massacre Multiplayer (Mac) or your game (Windows). If it asks about network access: Allow.
 2. Choose MULTIPLAYER. One person hosts, the others join with the code.

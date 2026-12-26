@@ -10,7 +10,7 @@ namespace NunMP.Sync
 {
     public static class Items
     {
-        public const byte HoldEv = 60, DeniedEv = 61, DropEv = 62;
+        public const byte HoldEv = 60, DeniedEv = 61, DropEv = 62, RestEv = 63;
 
         class Held { public List<string> ids = new List<string>(); public int ammo = -1, radio = -1; }
         static readonly Dictionary<byte, Held> held = new Dictionary<byte, Held>();
@@ -20,7 +20,7 @@ namespace NunMP.Sync
 
         public static void Init()
         {
-            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, _) => { held.Clear(); owner.Clear(); lastSent = ""; };
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, _) => { held.Clear(); owner.Clear(); loose.Clear(); lastSent = ""; };
             Session.PeerLeft += slot => { if (Session.IsHost && GameFlow.InGame) DropFor(slot); else held.Remove(slot); };
             Session.HostChanged += () =>
             {
@@ -54,6 +54,7 @@ namespace NunMP.Sync
                             break;
                         }
                     case DropEv: ReadDrop(r); break;
+                    case RestEv: ReadRest(slot, r); break;
                 }
             });
         }
@@ -64,7 +65,7 @@ namespace NunMP.Sync
         public static void Tick()
         {
             if (Time.unscaledTime < next || !GameFlow.InGame || !WorldSync.Built || !Inv) return;
-            next = Time.unscaledTime + 0.2f;
+            next = Time.unscaledTime + 0.2f; if (Session.IsHost) SayRests();
             var ids = Inv.items.Where(i => i && !WorldSync.IsTool(i)).Select(WorldSync.Id).Where(id => id != null).ToList();
             int ammo = Inv.items.Any(i => i is RevolverInteractable) ? RevolverInteractable.Bullets : -1;
             var now = ammo + "|" + Radio.MyIndex + "|" + string.Join("|", ids);
@@ -162,9 +163,45 @@ namespace NunMP.Sync
             Plugin.Log.LogInfo($"{it.name} dropped at {p}");
         }
 
+        class Loose { public float at, told = -99; }
+        static readonly Dictionary<ItemInteractable, Loose> loose = new Dictionary<ItemInteractable, Loose>();
+        public static int Rested;
+        public static void Thrown(ItemInteractable it) => loose[it] = new Loose { at = Time.time };
+
+        static void SayRests()
+        {
+            foreach (var it in loose.Keys.Where(k => !k || !k.gameObject.activeInHierarchy || Mine(k) || k.PlacedInPuzzle || k.CantPickUp).ToList()) loose.Remove(it);
+            int n = 0;
+            foreach (var kv in loose)
+            {
+                float age = Time.time - kv.Value.at; if (age < 0.8f || Time.time - kv.Value.told < 5f || n >= 4) continue;
+                var rb = kv.Key.GetComponent<Rigidbody>(); if (rb && !rb.isKinematic && rb.velocity.sqrMagnitude > 0.01f && age < 6f) continue;
+                var id = WorldSync.Id(kv.Key); if (id == null || owner.ContainsKey(id)) continue;
+                kv.Value.told = Time.time; n++; var p = kv.Key.transform.position; var q = kv.Key.transform.rotation;
+                Session.Broadcast(Msg.Event, w => { w.Write(RestEv); w.Write(id); w.Write(p.x); w.Write(p.y); w.Write(p.z); w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w); }, true);
+            }
+        }
+
+        static void ReadRest(byte slot, BinaryReader r)
+        {
+            var it = WorldSync.Find<ItemInteractable>(r.ReadString()); var p = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); var q = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            if (slot != Session.HostSlot || !it || !it.gameObject.activeInHierarchy || Mine(it) || it.PlacedInPuzzle || it.CantPickUp || loose.TryGetValue(it, out var l) && Time.time - l.at < 0.8f) return;
+            if ((it.transform.position - p).sqrMagnitude < 0.01f) return;
+            Rested++; Plugin.Instance.StartCoroutine(Glide(it, p, q));
+        }
+
+        static IEnumerator Glide(ItemInteractable it, Vector3 p, Quaternion q)
+        {
+            var rb = it.GetComponent<Rigidbody>(); var a = it.transform.position; var b = it.transform.rotation; float s = Vector3.Distance(a, p) > 2.5f ? 0 : 0.25f; if (rb) rb.isKinematic = true;
+            for (float t = 0; t < s; t += Time.deltaTime) { if (!it || !it.gameObject.activeInHierarchy || Mine(it)) yield break; it.transform.SetPositionAndRotation(Vector3.Lerp(a, p, t / s), Quaternion.Slerp(b, q, t / s)); yield return null; }
+            if (!it || !it.gameObject.activeInHierarchy || Mine(it)) yield break;
+            it.transform.SetPositionAndRotation(p, q); if (rb) { rb.isKinematic = false; rb.velocity = rb.angularVelocity = Vector3.zero; rb.Sleep(); }
+        }
+
+        public static void Loosen(ItemInteractable it) { foreach (var f in it.GetComponents<FollowPositionAndRotation>()) f.enabled = false; foreach (var j in it.GetComponents<Joint>()) Object.Destroy(j); }
         public static void Place(ItemInteractable it, Vector3 p, Quaternion rot, Vector3 impulse, int ammo)
         {
-            if (Mine(it)) return;
+            if (Mine(it)) return; Loosen(it); Thrown(it);
             it.gameObject.SetActive(true);
             it.transform.SetParent(null, true);
             if (it.InitialScale.sqrMagnitude > 0) it.transform.localScale = it.InitialScale;
@@ -175,7 +212,7 @@ namespace NunMP.Sync
             var rb = it.GetComponent<Rigidbody>();
             if (rb)
             {
-                rb.isKinematic = false; rb.velocity = rb.angularVelocity = Vector3.zero;
+                rb.isKinematic = false; rb.useGravity = true; rb.velocity = rb.angularVelocity = Vector3.zero;
                 rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
                 if (impulse != Vector3.zero) rb.AddForce(impulse, ForceMode.Impulse);
                 Plugin.Instance.StartCoroutine(Settle(it, rb, p));

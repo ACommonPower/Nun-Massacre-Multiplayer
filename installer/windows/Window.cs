@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Nun Massacre Multiplayer - Install")]
 [assembly: AssemblyProduct("Nun Massacre Multiplayer")]
-[assembly: AssemblyVersion("0.8.1.0")]
+[assembly: AssemblyVersion("0.9.0.0")]
 
 namespace NunMPInstall
 {

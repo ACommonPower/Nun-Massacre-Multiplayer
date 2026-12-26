@@ -75,6 +75,13 @@ namespace NunMP.Sync
         }
 
         static readonly System.Collections.Generic.Dictionary<MoveInteractable, float> fell = new System.Collections.Generic.Dictionary<MoveInteractable, float>(); static readonly System.Collections.Generic.HashSet<MoveInteractable> gone = new System.Collections.Generic.HashSet<MoveInteractable>();
+        static readonly System.Collections.Generic.Dictionary<ItemInteractable, float> sank = new System.Collections.Generic.Dictionary<ItemInteractable, float>();
+        [HarmonyLib.HarmonyPatch(typeof(ThrowableItem), "dontFallForever")]
+        static class Rocks
+        {
+            static bool Prefix(ref System.Collections.Generic.IEnumerator<float> __result) { if (!Session.Active) return true; __result = None(); return false; }
+            static System.Collections.Generic.IEnumerator<float> None() { yield break; }
+        }
         void Things()
         {
             if (movables == null) { movables = FindObjectsOfType<MoveInteractable>(); foreach (var m in movables) lay[m.transform] = (m.transform.position, m.transform.rotation); }
@@ -92,7 +99,7 @@ namespace NunMP.Sync
                 var rb = i.GetComponent<Rigidbody>(); var p = i.transform.position;
                 if (!Broken(p)) { if ((!rb || rb.isKinematic || rb.IsSleeping()) && Reachable(p) || !lay.ContainsKey(i.transform)) lay[i.transform] = (p, i.transform.rotation); continue; }
                 if (!lay.TryGetValue(i.transform, out var was)) continue;
-                if (Session.IsHost) { Plugin.Log.LogWarning($"{i.name} fell out of the map: back at {was.p:F1}"); var to = was.p; if (!Reachable(to) && NavMesh.SamplePosition(new Vector3(to.x, Mathf.Max(to.y, 0), to.z), out var floor, 15f, 1)) to = floor.position; lay[i.transform] = (to, was.r); Items.PutBack(i, to); }
+                if (Session.IsHost) { Plugin.Log.LogWarning($"{i.name} fell out of the map: back at {was.p:F1}"); var to = was.p; if (!Reachable(to) && NavMesh.SamplePosition(new Vector3(to.x, Mathf.Max(to.y, 0), to.z), out var floor, 15f, 1)) to = floor.position; lay[i.transform] = (to, was.r); Items.PutBack(i, to); if (rb && sank.TryGetValue(i, out var before) && Time.time - before < 60f) { rb.velocity = Vector3.zero; rb.isKinematic = true; } sank[i] = Time.time; }
             }
         }
         static bool Reachable(Vector3 p) => NavMesh.SamplePosition(p, out var h, 2.5f, NavMesh.AllAreas) && p.y > h.position.y - 0.4f;

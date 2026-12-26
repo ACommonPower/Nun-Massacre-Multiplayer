@@ -120,8 +120,18 @@ namespace NunMP.Sync
         public float Pitch;
         public readonly Interp Interp = new Interp();
         public byte Tired, Fear; public float Speed; readonly Mood mood = new Mood();
-        void LateUpdate() { if (anim && anim.enabled && anim.gameObject.activeInHierarchy && Time.time >= deadUntil) mood.Pose(anim, transform, Tired / 255f, Fear / 255f, Speed, fallen, (Flags & PlayerFlags.Crouch) != 0); }
-        Animator anim;
+        void LateUpdate()
+        {
+            if (steps && steps.isPlaying) stepsAt.Place(steps.transform, stepsLp, transform.position + Vector3.up * 0.1f, 0.1f);
+            if (!anim || !anim.enabled || !anim.gameObject.activeInHierarchy || Time.time < deadUntil) return;
+            bool flat = fallen > 0.02f; if (gait != null && gait.Ready) { float dt = Mathf.Min(Time.deltaTime, 0.05f); if (flat) gait.Lie(dt); else gait.Step(vel, (Flags & PlayerFlags.Crouch) != 0, airborne > 0.12f, dt); }
+            mood.Pose(anim, transform, Tired / 255f, Fear / 255f, Speed, fallen, (Flags & PlayerFlags.Crouch) != 0);
+        }
+        float airborne;
+        Animator anim; Gait gait; Vector3 vel; bool lying; Quaternion lieRot; AudioSource steps; AudioLowPassFilter stepsLp; readonly Acoustics.Spot stepsAt = new Acoustics.Spot(); int lastStep = -1;
+        public Gait Walks => gait;
+        public Vector3 Mouth => transform.position + Vector3.up * Mathf.Max(0.15f, EyeNow - 0.08f);
+        void OnDestroy() => gait?.Dispose();
         Light lamp;
         Vector3 lastPos;
         float lastYaw;
@@ -150,6 +160,7 @@ namespace NunMP.Sync
             l.type = LightType.Spot; l.range = 15; l.spotAngle = 50; l.intensity = 1.2f; l.enabled = false;
             var p = root.AddComponent<Puppet>();
             p.Slot = slot; p.Look = Characters.Of(slot); p.anim = a; p.lamp = l;
+            p.gait = new Gait(Characters.All[p.Look].file, a, body.transform, ctrl.animationClips); if (p.gait.Ready) p.gait.OnStep = p.Tread;
             if (Session.IsHost) p.Dummy = Dummy.Attach(p);
             Plugin.Log.LogInfo("puppet created for slot " + slot);
             return p;
@@ -163,6 +174,22 @@ namespace NunMP.Sync
         }
 
         float fallen;
+        public static int Trodden;
+        void Tread(int foot, float speed)
+        {
+            if ((Flags & (PlayerFlags.Crouch | PlayerFlags.Hiding | PlayerFlags.Dead | PlayerFlags.Down)) != 0 || speed < 0.6f || foot == lastStep && steps && steps.isPlaying) return;
+            var fp = PlayerSync.Local ? PlayerSync.Local.firstPersonController : null; if (!fp) return; lastStep = foot; Trodden++;
+            if (!steps)
+            {
+                var go = new GameObject("NunMP steps"); go.transform.SetParent(transform, false); steps = go.AddComponent<AudioSource>(); steps.spatialBlend = 1; steps.playOnAwake = false; steps.dopplerLevel = 0; steps.minDistance = 1.2f; steps.maxDistance = 40f;
+                steps.rolloffMode = AudioRolloffMode.Logarithmic; steps.outputAudioMixerGroup = Speaker.Mixer; stepsLp = go.AddComponent<AudioLowPassFilter>();
+            }
+            var set = fp.footstepSounds;
+            if (Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out var h, 1.5f, LayerMask.GetMask("Ground"), QueryTriggerInteraction.Ignore)) set = h.collider.CompareTag("GroundCarpet") ? fp.rubbleSteps : h.collider.CompareTag("GroundTile") ? fp.tileSteps : h.collider.CompareTag("GroundWood") ? fp.woodSteps : set;
+            if (set == null || set.Length == 0) return;
+            if (!steps.isPlaying) stepsAt.Reset(); stepsAt.Place(steps.transform, stepsLp, transform.position + Vector3.up * 0.1f, 0.1f);
+            steps.pitch = Random.Range(0.94f, 1.06f); steps.PlayOneShot(set[Random.Range(0, set.Length)], speed > 4f ? 0.6f : 0.32f);
+        }
         float deadUntil; Quaternion deadRot; Vector3 deadPos;
         public void PlayDeath()
         {
@@ -191,20 +218,29 @@ namespace NunMP.Sync
             if (!anim.enabled) anim.enabled = true;
             fallen = Mathf.MoveTowards(fallen, down ? 1 : 0, Time.deltaTime / 0.4f);
             anim.transform.localRotation = Quaternion.Euler(84f * fallen * fallen, 0, 0); anim.transform.localPosition = new Vector3(0, 0.16f, -1.25f) * fallen;
-            if (!Interp.Sample(out var pos, out var yaw)) return;
+            if (!Interp.Sample(out var pos, out var yaw, out var go)) return;
             var dt = Mathf.Max(Time.deltaTime, 1e-4f);
-            var vel = (pos - lastPos) / dt; vel.y = 0;
+            vel = go; vel.y = 0; airborne = (Flags & PlayerFlags.Grounded) != 0 ? 0 : airborne + Time.deltaTime;
             var turn = Mathf.DeltaAngle(lastYaw, yaw) / dt;
             lastPos = pos; lastYaw = yaw;
             transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0));
             bool hidden = (Flags & (PlayerFlags.Hiding | PlayerFlags.Dead)) != 0;
+            if ((Flags & PlayerFlags.Hiding) != 0 && (Flags & PlayerFlags.Dead) == 0 && Beds.Mine && Beds.Of(pos) == Beds.Mine)
+            {
+                Beds.Lie(this, out _, out lieRot); lying = true; hidden = false; vel = Vector3.zero; transform.rotation = lieRot; fallen = 1;
+                anim.transform.localRotation = Quaternion.Euler(87f, 0, 0); anim.transform.localPosition = new Vector3(0, 0.1f, -1.25f);
+            }
+            else lying = false;
             anim.gameObject.SetActive(!hidden && !LivesSync.EyesOf(this));
             if (hidden) { lamp.enabled = false; return; }
             Speed = Mathf.Lerp(Speed, vel.magnitude, ease);
-            anim.SetFloat("Forward", down ? 0 : Mathf.Clamp01(vel.magnitude / 5f), 0.1f, Time.deltaTime);
-            anim.SetFloat("Turn", Mathf.Clamp(turn / 360f, -1, 1), 0.1f, Time.deltaTime);
-            anim.SetBool("Crouch", !down && (Flags & PlayerFlags.Crouch) != 0);
-            anim.SetBool("OnGround", true);
+            if (gait == null || !gait.Ready)
+            {
+                anim.SetFloat("Forward", down ? 0 : Mathf.Clamp01(vel.magnitude / 5f), 0.1f, Time.deltaTime);
+                anim.SetFloat("Turn", Mathf.Clamp(turn / 360f, -1, 1), 0.1f, Time.deltaTime);
+                anim.SetBool("Crouch", !down && (Flags & PlayerFlags.Crouch) != 0);
+                anim.SetBool("OnGround", true);
+            }
             bool flash = (Flags & PlayerFlags.Light) != 0, lighter = (Flags & PlayerFlags.Lighter) != 0;
             lamp.enabled = flash || lighter;
             if (flash) { lamp.type = LightType.Spot; lamp.range = 15; lamp.spotAngle = 50; lamp.intensity = 1.2f; lamp.color = Color.white; lamp.transform.localPosition = new Vector3(0.2f, 1.4f, 0.3f); lamp.transform.localRotation = Quaternion.Euler(Pitch, 0, 0); }

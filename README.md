@@ -32,7 +32,7 @@ The Mac installer makes a separate copy of the game. The Windows installer adds 
 
 ## Play
 
-1. Start the game. If the computer asks about network access, allow it.
+1. Start **Nun Massacre Multiplayer** (Mac) or your game as usual (Windows). If the computer asks about network access, allow it.
 2. Choose **MULTIPLAYER** in the main menu.
 3. One person hosts and sends the lobby code to the others. They choose **Join with a code**.
 
@@ -45,6 +45,7 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 |---|---|
 | **V** | talk (nearby players hear you, and so can she) |
 | **B** | talk on the walkie-talkie |
+| **G** | whistle (your friends hear where you are, and so can she) |
 | **Left mouse button**, held | help a friend who is down |
 | **Space**, held | give up when you are down |
 | **F3** | connection details |
@@ -55,6 +56,8 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 
 **Together**
 - Doors, locks, puzzles, items, lights and endings are shared. When one of you reaches an ending, everybody gets it.
+- Two of you fit under one bed. If she flips it, the one she isn't after gets out.
+- Walls, floors and closed doors muffle voices, steps and the sounds of the house. You hear a friend through the doorway, not through the wall.
 - One lighter and one walkie-talkie per player, right where the game's own lighter is.
 - Beaten down, you can crawl, and a friend can help you up. If nobody comes it costs a life.
 - Barbed wire and the acid vent cost one life and only hit the player who fell in.
@@ -63,7 +66,8 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 - Players connect directly to each other, encrypted. If two of them can't reach each other, another player passes the data on.
 
 **The nun**
-- Her senses, speeds and damage are the game's own, per difficulty.
+- Her sight, speeds and damage are the game's own, per difficulty.
+- She hears about as much as in the game, but walls and doors now matter. The host can switch that off.
 - She goes after one person at a time and rarely gives up.
 - She walks to where a sound came from and searches there.
 - If she has kept a group stuck for long, she goes somewhere else for a while.

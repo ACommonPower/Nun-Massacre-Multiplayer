@@ -176,8 +176,8 @@ namespace NunMP.UI
         void Update()
         {
             if (SteamLobby.Ready && Time.unscaledTime > nextFriends && open) { nextFriends = Time.unscaledTime + 3f; friends = SteamLobby.FriendLobbies(); }
-            if (!mainButton && Time.frameCount % 10 == 0 && GameCanvas() && (InMenu || Session.Active)) AddButton();
-            if (mainButton && !InMenu && mainButton.activeSelf != Session.Active) mainButton.SetActive(Session.Active);
+            if (!mainButton && Time.frameCount % 10 == 0 && GameCanvas()) AddButton();
+            if (wanted && InMenu && mainButton && mainButton.activeInHierarchy) { wanted = false; Show(); }
             if (!open) return;
             if (!root || !root.activeInHierarchy) { if (root && !menu.gameObject.activeInHierarchy) Hide(); return; }
             if (Others().Any(o => o.activeSelf)) { Hide(); return; }
@@ -388,9 +388,11 @@ namespace NunMP.UI
         static string notice = ""; static float noticeUntil;
         public static void Notice(string s) { if (string.IsNullOrEmpty(s)) return; notice = s; noticeUntil = Time.unscaledTime + 10f; Plugin.Log.LogInfo("notice: " + s); if (!open || page != Page.Main) Hud.Feed(s); }
 
+        static bool wanted;
         void Offline()
         {
             Title("- MULTIPLAYER -"); Gap(8);
+            if (!InMenu) { Line("This ends your current game"); Gap(4); Item("Continue", () => { wanted = true; Time.timeScale = 1f; SceneManager.LoadScene(GameFlow.MenuScene); }); Item("Back", Hide); return; }
             Item("Host a game", HostDirect);
             foreach (var f in friends.Take(5)) Item("Join " + Short(f.name, 24), () => SteamLobby.Join(f.lobby));
             Item("Join with a code", () => { if (typing) TryJoin(); else StartTyping(); }, typing ? Typed : code == "" ? "" : Codes.Pretty(code));
@@ -547,6 +549,7 @@ namespace NunMP.UI
             Tick("A breather after she got somebody", Rules.Breather, () => Do(() => Rules.Breather = !Rules.Breather), e);
             Tick("She remembers whom else she saw", Rules.Smart, () => Do(() => Rules.Smart = !Rules.Smart), e);
             Tick("She reacts to sounds", Rules.Sounds, () => Do(() => Rules.Sounds = !Rules.Sounds), e);
+            Tick("Walls and doors dampen sounds", Rules.RealEars, () => Do(() => Rules.RealEars = !Rules.RealEars), e);
             Tick("Sometimes she stalks you", Rules.Stalks, () => Do(() => Rules.Stalks = !Rules.Stalks), e);
             Tick("Nowhere is safe: she crawls, jumps", Rules.NoSafe, () => Do(() => Rules.NoSafe = !Rules.NoSafe), e);
             if (!e) { Gap(4); Line("The host sets these"); }

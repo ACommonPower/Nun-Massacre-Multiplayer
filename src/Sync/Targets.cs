@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace NunMP.Sync
 {
-    public enum Ev : byte { Noise = 2, BedHide = 30, FlipBed = 31, Alarm = 32, Gunshot = 33 }
+    public enum Ev : byte { Noise = 2, BedHide = 30, FlipBed = 31, Alarm = 32, Gunshot = 33, Whistle = 34, Pulled = 35 }
 
     public class Targets : MonoBehaviour
     {
@@ -77,7 +77,8 @@ namespace NunMP.Sync
                     case Ev.FlipBed:
                         {
                             var bed = WorldSync.Find<HideBedInteractable>(r.ReadString());
-                            float delay = r.ReadSingle(), dur = r.ReadSingle();
+                            float delay = r.ReadSingle(), dur = r.ReadSingle(); byte prey = r.ReadByte();
+                            if (!Events.CatchingUp) Beds.Flipped(bed, prey, delay);
                             if (!Session.IsHost && bed) MessagesGranny.FlipBedEvent?.Invoke(bed.transform, delay, dur);
                             break;
                         }
@@ -88,6 +89,13 @@ namespace NunMP.Sync
                             if (!alarmPt) alarmPt = new GameObject("NunMP alarm").transform;
                             alarmPt.position = ap; relaying = true;
                             try { MessagesGranny.AlarmAlertEvent?.Invoke(alarmPt); } finally { relaying = false; }
+                            break;
+                        }
+                    case Ev.Pulled:
+                        {
+                            byte who = r.ReadByte(); var to = (PlayerStates.States)r.ReadByte();
+                            if (who != Session.MySlot || !PlayerSync.Local || Events.CatchingUp) break;
+                            Plugin.Log.LogInfo($"she pulls me out: {to}"); PlayerSync.Local.playerStates.ChangeState(to);
                             break;
                         }
                     case Ev.Gunshot: Gunshot(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle())); break;
@@ -458,6 +466,21 @@ namespace NunMP.Sync
             }
         }
 
+        [HarmonyPatch(typeof(GrannyClone.Tasks.PlayerStateChange), "OnExecute")]
+        static class PullOut
+        {
+            static bool Prefix(GrannyClone.Tasks.PlayerStateChange __instance)
+            {
+                if (!Targets.HostMP || !NunSync.Killer) return true;
+                var by = __instance.ownerSystem?.agent; if (!by || !by.transform.IsChildOf(NunSync.Killer.transform)) return true;
+                var d = Targets.CurDummy; if (d == null) return true;
+                byte slot = d.P.Slot; var to = __instance.newState;
+                Plugin.Log.LogInfo($"she pulls slot {slot} out: {to}");
+                Session.Broadcast(Msg.Event, w => { w.Write((byte)Ev.Pulled); w.Write(slot); w.Write((byte)to); }, true);
+                __instance.EndAction(true); return false;
+            }
+        }
+
         [HarmonyPatch(typeof(GrannyClone.Tasks.FlipBed), "OnExecute")]
         static class FlipHook
         {
@@ -468,8 +491,10 @@ namespace NunMP.Sync
                 var id = WorldSync.Id(bed ? bed.GetComponent<HideBedInteractable>() : null);
                 if (id == null) return;
                 float delay = __instance.Delay.value, dur = __instance.Duration.value;
+                byte prey = Targets.Current == Targets.LocalSlot ? Session.MySlot : Targets.Current;
                 Plugin.Log.LogInfo("nun flips " + bed.name);
-                Session.Broadcast(Msg.Event, w => { w.Write((byte)Ev.FlipBed); w.Write(id); w.Write(delay); w.Write(dur); }, true);
+                Session.Broadcast(Msg.Event, w => { w.Write((byte)Ev.FlipBed); w.Write(id); w.Write(delay); w.Write(dur); w.Write(prey); }, true);
+                Beds.Flipped(bed.GetComponent<HideBedInteractable>(), prey, delay);
             }
         }
     }

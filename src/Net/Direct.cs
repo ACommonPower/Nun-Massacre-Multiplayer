@@ -76,10 +76,10 @@ namespace NunMP.Net
         const double Alive = 6, Forgotten = 40, Broken = 75;
 
         class Way { public Ep ep; public double since, heard = -999, answered = -999, next, rtt = -1; }
-        class Part { public uint seq; public byte[] d; public double sent = -1; public int tries; }
+        class Part { public uint seq; public byte[] d; public double sent = -1; public int tries; public bool twice; }
         class Other
         {
-            public ulong id; public bool gone;
+            public ulong id; public bool gone; public double bad;
             public readonly List<Way> ways = new List<Way>(); public Way best;
             public double heard = -999, named = -999;
             public readonly HashSet<ulong> near = new HashSet<ulong>();
@@ -193,6 +193,7 @@ namespace NunMP.Net
             for (int i = 0; i < o.unsent.Count && i < Window; i++)
             {
                 var p = o.unsent[i];
+                if (o.bad > 0.06 && p.tries == 1 && !p.twice && p.d.Length < 500 && now - p.sent > 0.04) { p.twice = true; if (!Route(o, p.d)) return; }
                 if (p.sent >= 0 && now - p.sent < Math.Min(1.5, again * (1 << Math.Min(p.tries - 1, 4)))) continue;
                 if (!Route(o, p.d)) return;
                 if (p.tries++ > 0) Repeats++;
@@ -302,6 +303,7 @@ namespace NunMP.Net
                         uint next = r.ReadUInt32(); ulong more = r.ReadUInt64();
                         bool Has(uint s) => s < next || s > next && s - next - 1 < 64 && (more >> (int)(s - next - 1) & 1) != 0;
                         uint high = 0; foreach (var x in o.unsent) if (Has(x.seq)) high = x.seq;
+                        foreach (var x in o.unsent) if (Has(x.seq)) o.bad += ((x.tries > 1 ? 1 : 0) - o.bad) * 0.05;
                         o.unsent.RemoveAll(x => Has(x.seq));
                         double fast = (Works(o.best) && o.best.rtt >= 0 ? o.best.rtt : 0.15) * 1.1 + 0.02;
                         foreach (var x in o.unsent) if (x.seq < high && x.sent >= 0 && now - x.sent > fast && x.tries < 3) x.sent = -1;
@@ -350,7 +352,7 @@ namespace NunMP.Net
         {
             if (h == 0 || HostId != 0) return;
             HostId = h; seeds.Clear();
-            if (h != by.id) { by.near.Add(h); Get(h).named = now; }
+            if (h != by.id) { by.near.Add(h); var o = Get(h); o.named = now; if (!target.None) Add(o, target); }
             log($"found the host after {SearchTime:0.0} s");
         }
 

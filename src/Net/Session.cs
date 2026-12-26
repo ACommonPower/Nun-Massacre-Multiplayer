@@ -9,7 +9,7 @@ namespace NunMP.Net
     public enum Msg : byte
     {
         Hello = 1, Welcome, Reject, Roster, Ping, Start, Bye, Pref,
-        Player = 10, Nun, Event, Voice,
+        Player = 10, Nun, Event, Voice, Door,
         Pong = 20, ToMenu, LeftGame, Rejoin, NewHost, Probe, Look, Log, Name,
     }
 
@@ -29,7 +29,7 @@ namespace NunMP.Net
 
     public static class Session
     {
-        public const string Version = "0.8.1";
+        public const string Version = "0.9.0";
         public const int MaxPlayers = 8;
         const float Timeout = 15f, LoadingTimeout = 60f, ConnectTimeout = 25f, HostTimeout = 8f, ClaimStep = 4f;
 
@@ -434,6 +434,7 @@ namespace NunMP.Net
                     d[1] = p.Slot;
                     foreach (var o in Peers.Values) if (o.Slot != MySlot && o.Slot != p.Slot && !HearsDirectly(o, p.Slot)) T.Send(o.Id, d, len, false);
                 }
+                else if (m == Msg.Door) { d[1] = p.Slot; foreach (var o in Peers.Values) if (o.Slot != MySlot && o.Slot != p.Slot) T.Send(o.Id, d, len, false); }
                 else if (m == Msg.Look) { p.Look = r.ReadByte(); SendRoster(); return; }
                 else if (m == Msg.Name) { Rename(p, Clean(r.ReadString())); return; }
                 else if (m != Msg.Voice && m != Msg.Pref && m != Msg.Event) return;

@@ -79,6 +79,7 @@ namespace NunMP.Sync
                 foreach (var i in c)
                 {
                     if (first && i.Calls(dt)) { i.operand = AccessTools.Method(typeof(HandFixes), nameof(MouseStep)); first = false; }
+                    if (i.Calls(AccessTools.Method(typeof(Rewired.Player), nameof(Rewired.Player.GetButton), new[] { typeof(string) }))) { i.opcode = System.Reflection.Emit.OpCodes.Call; i.operand = AccessTools.Method(typeof(Hands), nameof(Hands.Quit)); }
                     yield return i;
                 }
             }

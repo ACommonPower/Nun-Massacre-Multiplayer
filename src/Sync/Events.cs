@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NunMP.Net;
 using UnityEngine;
 
@@ -32,7 +33,7 @@ namespace NunMP.Sync
         public static void NewRound(bool late) { log.Clear(); waiting.Clear(); past.Clear(); ready = running = CatchingUp = false; Late = late; }
 
         public static bool HostOnly(byte ev) =>
-            ev == (byte)Ev.Noise || ev == (byte)Ev.BedHide || ev == (byte)Ev.Alarm || ev == (byte)WEv.KillerEvent || ev == (byte)LEv.LifeLost || ev == (byte)LEv.PoolIs;
+            ev == (byte)Ev.Noise || ev == (byte)Ev.BedHide || ev == (byte)Ev.Pulled || ev == (byte)Ev.Alarm || ev == (byte)WEv.KillerEvent || ev == (byte)LEv.LifeLost || ev == (byte)LEv.PoolIs;
 
         public static void Record(byte slot, int seq, byte[] d)
         {
@@ -51,8 +52,8 @@ namespace NunMP.Sync
             key = null;
             switch (ev)
             {
-                case (byte)WEv.FsmEvent: case (byte)WEv.StateChange: case (byte)WEv.Glass: case (byte)Ev.FlipBed: return true;
-                case (byte)WEv.Light: case (byte)WEv.Cabinet: case (byte)WEv.Move: key = ev + r.ReadString(); return true;
+                case (byte)WEv.FsmEvent: case (byte)WEv.StateChange: case (byte)WEv.Glass: case (byte)Ev.FlipBed: case Hands.LeaveEv: return true;
+                case (byte)WEv.Light: case (byte)WEv.Cabinet: key = ev + r.ReadString(); return true;
                 case (byte)WEv.ItemTaken: case (byte)WEv.ItemThrown: case Items.DropEv: key = "item" + r.ReadString(); return true;
                 case Radio.TakenEv: case Radio.BackEv: key = "radio" + r.ReadByte(); return true;
                 case (byte)NEv.Trap: case (byte)NEv.TrapGone: key = "trap" + r.ReadInt32(); return true;
@@ -63,6 +64,7 @@ namespace NunMP.Sync
             }
         }
 
+        public static string List => string.Join("\n", log.OrderBy(x => x.slot).ThenBy(x => x.seq).Select(x => $"slot {x.slot} #{x.seq} ev {x.d[0]} {x.key}"));
         public static void Forget(byte slot) => log.RemoveAll(x => x.key == "out" + slot);
 
         public static void SendLogTo(Peer p)
@@ -106,7 +108,7 @@ namespace NunMP.Sync
                 foreach (var x in past)
                 {
                     if (!GameFlow.InGame) yield break;
-                    if (x.d[0] == (byte)WEv.FsmEvent || x.d[0] == (byte)WEv.StateChange)
+                    if (x.d[0] == (byte)WEv.FsmEvent || x.d[0] == (byte)WEv.StateChange || x.d[0] == Hands.LeaveEv)
                     {
                         var r = new BinaryReader(new MemoryStream(x.d)); r.ReadByte();
                         var id = r.ReadString();

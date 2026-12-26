@@ -66,9 +66,58 @@ namespace NunMP.Sync
             if (rb) rb.isKinematic = f.wasKinematic;
         }
 
+        static (Quaternion r, Vector3 p)[] first = new (Quaternion, Vector3)[0]; static int turn; static float nextRest;
+        public static int Mended;
+        public static void Begin() { first = WorldSync.Doors.Select(d => (d.transform.rotation, d.transform.position)).ToArray(); turn = 0; }
+        static void Rest()
+        {
+            if (Time.time < nextRest || first.Length == 0) return; nextRest = Time.time + 0.25f;
+            var l = new List<int>();
+            if (!Net.Session.IsHost)
+            {
+                for (int k = 0; k < 40 && l.Count < 12; k++)
+                {
+                    int i = turn = (turn + 1) % first.Length; var m = WorldSync.Doors[i]; if (!m || theirs.ContainsKey(m) || mine.ContainsKey(m) || told.TryGetValue(i, out var t) && Time.time - t < 8f) continue;
+                    if (Quaternion.Angle(m.transform.rotation, first[i].r) > 2f || (m.transform.position - first[i].p).sqrMagnitude > 4e-4f) l.Add(i);
+                }
+                if (l.Count > 0) Say(l, true); return;
+            }
+            for (int k = 0; k < first.Length && l.Count < 6; k++)
+            {
+                int i = turn = (turn + 1) % first.Length; var m = WorldSync.Doors[i]; if (!m || theirs.ContainsKey(m) || mine.TryGetValue(m, out var o) && (m.ismoving || Time.time - o.lastMove < 0.6f)) continue;
+                if (Quaternion.Angle(m.transform.rotation, first[i].r) > 1f || (m.transform.position - first[i].p).sqrMagnitude > 1e-4f || moved.Contains(i)) { moved.Add(i); l.Add(i); }
+            }
+            if (l.Count == 0) return;
+            Say(l, true);
+        }
+        static readonly Dictionary<int, float> told = new Dictionary<int, float>();
+        static readonly HashSet<int> moved = new HashSet<int>();
+        static readonly Dictionary<int, float> newest = new Dictionary<int, float>();
+        static void Say(List<int> l, bool rest) => Net.Session.Broadcast(Net.Msg.Door, w =>
+        {
+            w.Write(rest); w.Write(Time.unscaledTime); w.Write((byte)l.Count);
+            foreach (int i in l) { var t = WorldSync.Doors[i].transform; var p = t.position; var q = t.rotation; w.Write((ushort)i); w.Write(p.x); w.Write(p.y); w.Write(p.z); w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w); }
+        }, false);
+        public static void Init() => Net.Session.On(Net.Msg.Door, (slot, r) =>
+        {
+            if (!GameFlow.InGame || !WorldSync.Built) return;
+            bool rest = r.ReadBoolean(); float sent = r.ReadSingle(); if (rest && slot != Net.Session.HostSlot && !Net.Session.IsHost) return;
+            for (int n = r.ReadByte(); n > 0; n--)
+            {
+                int i = r.ReadUInt16(); var p = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); var q = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                if (i >= WorldSync.Doors.Length || !WorldSync.Doors[i]) continue; var m = WorldSync.Doors[i]; int key = i << 8 | slot;
+                if (newest.TryGetValue(key, out var t) && sent < t && t - sent < 5f) continue; newest[key] = sent;
+                moved.Add(i); if (!rest) { Remote(m, p, q); continue; }
+                if (Net.Session.IsHost) continue; told[i] = Time.time;
+                if (theirs.ContainsKey(m) || mine.TryGetValue(m, out var o) && (m.ismoving || Time.time - o.lastMove < 1.2f)) continue;
+                if (Quaternion.Angle(m.transform.rotation, q) < 2f && (m.transform.position - p).sqrMagnitude < 4e-4f) continue;
+                Mended++; mine.Remove(m); Remote(m, p, q); if (theirs.TryGetValue(m, out var f)) f.until = Time.time + 0.7f;
+            }
+        });
+
         void Update()
         {
-            if (!GameFlow.InGame) { mine.Clear(); theirs.Clear(); all = null; return; }
+            if (!GameFlow.InGame) { mine.Clear(); theirs.Clear(); moved.Clear(); newest.Clear(); told.Clear(); all = null; return; }
             DetectPushes();
             foreach (var kv in theirs.ToList())
             {
@@ -78,6 +127,7 @@ namespace NunMP.Sync
                 t.rotation = Quaternion.Slerp(t.rotation, kv.Value.r, 15f * Time.deltaTime);
                 if (Time.time > kv.Value.until) { Release(kv.Key, kv.Value); theirs.Remove(kv.Key); }
             }
+            Rest();
             if (Time.time < next) return;
             next = Time.time + 0.1f;
             foreach (var kv in mine.ToList())
@@ -88,14 +138,8 @@ namespace NunMP.Sync
                 if (m.ismoving) o.until = Time.time + 1.5f;
                 if ((t.position - o.p).sqrMagnitude < 1e-6f && Quaternion.Angle(t.rotation, o.r) < 0.2f) continue;
                 o.p = t.position; o.r = t.rotation; o.lastMove = Time.time; o.until = Mathf.Max(o.until, Time.time + 1f);
-                var id = WorldSync.Id(m);
-                if (id == null) continue;
-                WorldSync.Send(WEv.Move, w =>
-                {
-                    w.Write(id);
-                    w.Write(o.p.x); w.Write(o.p.y); w.Write(o.p.z);
-                    w.Write(o.r.x); w.Write(o.r.y); w.Write(o.r.z); w.Write(o.r.w);
-                });
+                int at = System.Array.IndexOf(WorldSync.Doors, m); if (at < 0) continue;
+                Say(new List<int> { at }, false);
             }
         }
     }

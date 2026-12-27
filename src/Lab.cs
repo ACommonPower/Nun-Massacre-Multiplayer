@@ -12,6 +12,58 @@ namespace NunMP
             var killer = Sync.NunSync.Killer; var root = new GameObject("lab"); var body = Sync.Characters.Create(kind, killer.transform); body.transform.SetParent(root.transform, false); body.SetActive(true);
             a = body.GetComponentInChildren<Animator>(); a.runtimeAnimatorController = killer.GetComponent<Animator>().runtimeAnimatorController; a.applyRootMotion = false; a.cullingMode = AnimatorCullingMode.AlwaysAnimate; a.enabled = false; return root;
         }
+        public static float Hush;
+        class Meter : MonoBehaviour
+        {
+            public GameObject Only; Sink sink; int calm;
+            public double Sum { get => sink ? sink.Sum : 0; set { if (sink) sink.Sum = value; } }
+            public int N { get => sink ? sink.N : 0; set { if (sink) sink.N = value; } }
+            public float Peak { get => sink ? sink.Peak : 0; set { if (sink) sink.Peak = value; } }
+            void Update()
+            {
+                foreach (var s in FindObjectsOfType<AudioSource>()) { s.mute = s.gameObject != Only; s.ignoreListenerVolume = false; s.bypassListenerEffects = false; }
+                var ear = FindObjectOfType<AudioListener>();
+                if (!ear || !sink || sink.gameObject != ear.gameObject) { Hush = 0; AudioListener.volume = 0; calm = 0; sink = ear ? ear.GetComponent<Sink>() ?? ear.gameObject.AddComponent<Sink>() : null; }
+                else if (++calm > 20 && sink.Runs > 5) Hush = 1;
+            }
+        }
+        class Sink : MonoBehaviour
+        {
+            public double Sum; public int N, Runs; public float Peak;
+            void OnAudioFilterRead(float[] d, int channels) { foreach (var x in d) { Sum += x * x; Peak = Mathf.Max(Peak, Mathf.Abs(x)); } N += d.Length; Runs++; System.Array.Clear(d, 0, d.Length); }
+        }
+        static Meter meter;
+        public static string Mic()
+        {
+            var T = typeof(Sync.DirectMic); System.Reflection.FieldInfo F(string n) => HarmonyLib.AccessTools.Field(T, n);
+            if (Microphone.devices.Any(d => Microphone.IsRecording(d))) return "a microphone is running";
+            var was = F("clip").GetValue(null); var at = F("readPos").GetValue(null); var until = F("ToneUntil").GetValue(null); var sb = new StringBuilder();
+            F("clip").SetValue(null, AudioClip.Create("lab mic", Sync.Voice.Rate, 1, Sync.Voice.Rate, false)); F("ToneUntil").SetValue(null, Time.unscaledTime + 9f);
+            foreach (var n in new[] { 1, 7, 800, 333, 960, 4800, 12000, Sync.Voice.Rate - 1, 800 })
+            {
+                F("readPos").SetValue(null, Sync.Voice.Rate - n); var enc = Sync.DirectMic.Read(out var level, out var frames, true); var back = enc == null ? new byte[0] : Sync.DirectMic.Decode(250, enc);
+                sb.Append($"{n}: echo={Sync.DirectMic.PcmBytes / 2} rms={Sync.Voice.Rms(Sync.DirectMic.Pcm, Sync.DirectMic.PcmBytes):0.000} level={level:0.000} frames={frames} sent={back.Length / 2} rms={(back.Length == 0 ? 0 : Sync.Voice.Rms(back, back.Length)):0.000}\n");
+            }
+            F("clip").SetValue(null, was); F("readPos").SetValue(null, at); F("ToneUntil").SetValue(null, until); Sync.DirectMic.Forget(250); return sb.ToString();
+        }
+        public static string Rooms()
+        {
+            var o = Sync.Voice.Own; if (!o) return "talk first"; var room = HarmonyLib.AccessTools.Method(typeof(Sync.Speaker), "Room"); var mouth = HarmonyLib.AccessTools.Field(typeof(Sync.Speaker), "mouth"); var name = HarmonyLib.AccessTools.Field(typeof(Sync.Speaker), "room");
+            var her = Sync.NunSync.Killer.transform.position; var by = new Dictionary<string, List<Vector3>>();
+            foreach (var p in Object.FindObjectsOfType<NavDist.NavPt>().OrderByDescending(p => Vector3.Distance(p.transform.position, her)))
+            { var at = p.transform.position; mouth.SetValue(o, at + Vector3.up * 1.6f); room.Invoke(o, new object[] { null }); var k = (string)name.GetValue(o); if (!by.TryGetValue(k, out var l)) by[k] = l = new List<Vector3>(); l.Add(at); }
+            return string.Join("\n", by.Select(k => $"{k.Key} {k.Value.Count} {string.Join(" ; ", k.Value.Take(3).Select(v => $"{v.x:0.0} {v.y + 1.2f:0.0} {v.z:0.0}"))}"));
+        }
+        public static string Echo(string set)
+        {
+            var o = set.StartsWith("friend") ? Object.FindObjectsOfType<Sync.Speaker>().FirstOrDefault(s => !s.IsOwn) : Sync.Voice.Own; if (!o) return "nobody";
+            if (!meter) meter = new GameObject("meter").AddComponent<Meter>(); meter.Only = o.gameObject; var rv = o.GetComponent<AudioReverbFilter>();
+            if (set == "off") { rv.enabled = false; return "reverb off"; } if (set == "on") { rv.enabled = true; return "reverb on"; }
+            if (set.StartsWith("as ")) { HarmonyLib.AccessTools.Method(typeof(Sync.Speaker), "Answer").Invoke(o, new object[] { set.Substring(3) }); HarmonyLib.AccessTools.Field(typeof(Sync.Speaker), "nextEnv").SetValue(o, Time.unscaledTime + 60f); return "as " + set.Substring(3); }
+            if (set.StartsWith("vol ")) { HarmonyLib.AccessTools.Field(typeof(Sync.Speaker), "back").SetValue(o, float.Parse(set.Substring(4), System.Globalization.CultureInfo.InvariantCulture)); return "set"; }
+            var r = $"rms={(meter.N == 0 ? 0 : System.Math.Sqrt(meter.Sum / meter.N)):0.0000} peak={meter.Peak:0.000} full={Hush} volume={o.GetComponent<AudioSource>().volume:0.00} | {o.Describe}";
+            meter.Sum = 0; meter.N = 0; meter.Peak = 0; return r;
+        }
         public static string Speeds()
         {
             var me = Sync.PlayerSync.Local; var f = me.firstPersonController; var sb = new StringBuilder($"walk={f.walkSpeed} run={f.runSpeed} crouch={f.crouchSpeed} interval={f.stepInterval} runlen={f.runStepLength}\n");

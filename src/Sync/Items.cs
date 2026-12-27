@@ -12,7 +12,7 @@ namespace NunMP.Sync
     {
         public const byte HoldEv = 60, DeniedEv = 61, DropEv = 62, RestEv = 63;
 
-        class Held { public List<string> ids = new List<string>(); public int ammo = -1, radio = -1; }
+        class Held { public List<string> ids = new List<string>(); public int ammo = -1; }
         static readonly Dictionary<byte, Held> held = new Dictionary<byte, Held>();
         static readonly Dictionary<string, byte> owner = new Dictionary<string, byte>();
         static string lastSent = "";
@@ -34,7 +34,7 @@ namespace NunMP.Sync
                 {
                     case HoldEv:
                         {
-                            var h = new Held { ammo = r.ReadInt32(), radio = r.ReadInt32() };
+                            var h = new Held { ammo = r.ReadInt32() };
                             int n = r.ReadByte();
                             for (int i = 0; i < n; i++) h.ids.Add(r.ReadString());
                             held[slot] = h;
@@ -68,12 +68,12 @@ namespace NunMP.Sync
             next = Time.unscaledTime + 0.2f; if (Session.IsHost) SayRests();
             var ids = Inv.items.Where(i => i && !WorldSync.IsTool(i)).Select(WorldSync.Id).Where(id => id != null).ToList();
             int ammo = Inv.items.Any(i => i is RevolverInteractable) ? RevolverInteractable.Bullets : -1;
-            var now = ammo + "|" + Radio.MyIndex + "|" + string.Join("|", ids);
+            var now = ammo + "|" + string.Join("|", ids);
             if (now == lastSent && Time.unscaledTime < nextFull) return;
             lastSent = now; nextFull = Time.unscaledTime + 6f;
             Session.Broadcast(Msg.Event, w =>
             {
-                w.Write(HoldEv); w.Write(ammo); w.Write(Radio.MyIndex);
+                w.Write(HoldEv); w.Write(ammo);
                 w.Write((byte)ids.Count); foreach (var id in ids) w.Write(id);
             }, true);
         }
@@ -108,14 +108,13 @@ namespace NunMP.Sync
             var ids = (h?.ids ?? new List<string>()).Union(owner.Where(kv => kv.Value == slot).Select(kv => kv.Key)).ToList();
             held.Remove(slot);
             foreach (var id in ids) owner.Remove(id);
-            int radio = h?.radio ?? -1;
-            if (ids.Count == 0 && radio < 0) return;
+            if (ids.Count == 0) return;
             var pos = PlayerSync.LastGood.TryGetValue(slot, out var p) ? p : LivesSystem.instance ? LivesSystem.instance.respawnLocation.position : Vector3.zero;
-            Plugin.Log.LogInfo($"slot {slot} is gone: dropping {ids.Count} item(s){(radio >= 0 ? " + radio" : "")} at {pos}");
-            Drop(ids, pos, h?.ammo ?? -1, radio);
+            Plugin.Log.LogInfo($"slot {slot} is gone: dropping {ids.Count} item(s) at {pos}");
+            Drop(ids, pos, h?.ammo ?? -1);
         }
 
-        public static void PutBack(ItemInteractable it, Vector3 p) { var id = WorldSync.Id(it); if (id != null) Drop(new List<string> { id }, p, -1, -1); }
+        public static void PutBack(ItemInteractable it, Vector3 p) { var id = WorldSync.Id(it); if (id != null) Drop(new List<string> { id }, p, -1); }
 
         public static void DropMine()
         {
@@ -125,24 +124,22 @@ namespace NunMP.Sync
             int ammo = mine.Any(i => i is RevolverInteractable) ? RevolverInteractable.Bullets : -1;
             var ids = mine.Select(WorldSync.Id).ToList();
             foreach (var it in mine) Remove(it);
-            int radio = Radio.MyIndex; Radio.Lose();
-            if (ids.Count == 0 && radio < 0) return;
+            if (ids.Count == 0) return;
             Plugin.Log.LogInfo($"out of lives: dropping {ids.Count} item(s)");
-            Drop(ids, PlayerSync.MyLastGood, ammo, radio);
+            Drop(ids, PlayerSync.MyLastGood, ammo);
         }
 
         static readonly int Solid = ~LayerMask.GetMask("Player", "UI", "Ignore Raycast", "CameraTrigger", "Agent", "Ragdoll");
 
-        static void Drop(List<string> ids, Vector3 feet, int ammo, int radio)
+        static void Drop(List<string> ids, Vector3 feet, int ammo)
         {
             var c = feet + Vector3.up * 0.4f;
-            int n = ids.Count + (radio >= 0 ? 1 : 0);
+            int n = ids.Count;
             for (int i = 0; i < n; i++)
             {
                 var dir = Quaternion.Euler(0, 360f / n * i, 0) * Vector3.forward * (n == 1 ? 0f : 0.35f);
                 var p = dir != Vector3.zero && Physics.Raycast(c, dir, 0.5f, Solid, QueryTriggerInteraction.Ignore) ? c : c + dir;
                 p.y = Physics.Raycast(p, Vector3.down, out var hit, 4f, Solid, QueryTriggerInteraction.Ignore) ? hit.point.y + 0.25f : feet.y + 0.25f;
-                if (i == ids.Count) { Radio.PutBack(radio, p, true); break; }
                 var ms = new MemoryStream(); var bw = new BinaryWriter(ms);
                 bw.Write(ids[i]); bw.Write(p.x); bw.Write(p.y); bw.Write(p.z); bw.Write(ammo);
                 var body = ms.ToArray();
@@ -248,7 +245,7 @@ namespace NunMP.Sync
             if (inv.EquippedItem == it) { try { it.Unequip(); } catch (System.Exception e) { Plugin.Log.LogWarning("unequip: " + e.Message); } inv.EquippedItem = null; }
         }
 
-        public static string Debug => $"mine=[{(Inv ? string.Join(", ", Inv.items.Where(i => i).Select(i => i.name)) : "")}] ammo={RevolverInteractable.Bullets} clips={LockpickItem.lockpickCount} radio={Radio.MyIndex}" +
-            (Session.IsHost ? " | " + string.Join(" ", held.Select(kv => $"s{kv.Key}=[{string.Join(", ", kv.Value.ids.Select(i => i.Substring(i.LastIndexOf('/') + 1)))}] ammo={kv.Value.ammo} radio={kv.Value.radio}")) + " owners=" + owner.Count : "");
+        public static string Debug => $"mine=[{(Inv ? string.Join(", ", Inv.items.Where(i => i).Select(i => i.name)) : "")}] ammo={RevolverInteractable.Bullets} clips={LockpickItem.lockpickCount}" +
+            (Session.IsHost ? " | " + string.Join(" ", held.Select(kv => $"s{kv.Key}=[{string.Join(", ", kv.Value.ids.Select(i => i.Substring(i.LastIndexOf('/') + 1)))}] ammo={kv.Value.ammo}")) + " owners=" + owner.Count : "");
     }
 }

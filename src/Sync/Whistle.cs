@@ -5,7 +5,7 @@ namespace NunMP.Sync
 {
     public class Whistle : MonoBehaviour
     {
-        public const KeyCode Key = KeyCode.G; const float Loud = 14f, Every = 1.6f; const int Rate = 44100;
+        public const KeyCode Key = KeyCode.Alpha2; const float Loud = 14f, Every = 1.6f; const int Rate = 44100;
         static float next, seen; static bool told; static AudioClip tune;
         public static int Heard, Blown;
 
@@ -23,7 +23,7 @@ namespace NunMP.Sync
             if (Input.GetKeyDown(Key) && !UI.LobbyMenu.Open) Blow();
             if (told || !GameFlow.InGame || !PlayerSync.Local || NunMode.IAmNun) return;
             if ((seen += Time.deltaTime) < 12f) return; told = true;
-            if (PlayerPrefs.GetInt("nunmp_whistle", 0) == 0) { PlayerPrefs.SetInt("nunmp_whistle", 1); UI.Hud.Feed("Press G to whistle"); }
+            if (PlayerPrefs.GetInt("nunmp_whistle2", 0) == 0) { PlayerPrefs.SetInt("nunmp_whistle2", 1); UI.Hud.Feed("Press 2 to whistle"); }
         }
 
         public static bool Blow()

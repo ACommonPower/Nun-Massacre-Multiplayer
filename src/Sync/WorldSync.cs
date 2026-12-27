@@ -73,7 +73,6 @@ namespace NunMP.Sync
             if (built) return;
             built = true;
             SpawnLighters();
-            Radio.Spawn();
             foreach (var root in SceneManager.GetActiveScene().GetRootGameObjects())
                 foreach (var c in root.GetComponentsInChildren<Component>(true))
                     if (c is GraphOwner || c is StateInteractable || c is ItemInteractable || c is LightSwitchInteractable || c is BreakableGlass || c is CabinetsInteractable || c is MoveInteractable || c is HideBedInteractable)

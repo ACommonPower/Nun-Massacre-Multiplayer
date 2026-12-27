@@ -21,7 +21,7 @@ Everybody needs the same version of the game and of the mod.
 
 **“Install” Not Opened** (Mac, once per download)
 1. Click **Done**, not *Move to Trash*.
-2. Open System Settings › Privacy & Security, scroll down and click **Open Anyway**.
+2. Open System Settings › Privacy & Security and scroll to the very bottom. Under **Security** it says *“Install” was blocked to protect your Mac.* Click **Open Anyway**.
 3. Confirm, then press INSTALL.
 
 macOS shows this for apps that are not registered with Apple. Only open an installer you got from here.
@@ -44,8 +44,7 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 | Key | |
 |---|---|
 | **V** | talk (nearby players hear you, and so can she) |
-| **B** | talk on the walkie-talkie |
-| **G** | whistle (your friends hear where you are, and so can she) |
+| **2** | whistle (your friends hear where you are, and so can she) |
 | **Left mouse button**, held | help a friend who is down |
 | **Space**, held | give up when you are down |
 | **F3** | connection details |
@@ -57,8 +56,8 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 **Together**
 - Doors, locks, puzzles, items, lights and endings are shared. When one of you reaches an ending, everybody gets it.
 - Two of you fit under one bed. If she flips it, the one she isn't after gets out.
-- Walls, floors and closed doors muffle voices, steps and the sounds of the house. You hear a friend through the doorway, not through the wall.
-- One lighter and one walkie-talkie per player, right where the game's own lighter is.
+- Walls, floors and closed doors muffle voices, steps and the sounds of the house. You hear a friend through the doorway, not through the wall. Big rooms echo, your own voice too.
+- One lighter per player, right where the game's own lighter is.
 - Beaten down, you can crawl, and a friend can help you up. If nobody comes it costs a life.
 - Barbed wire and the acid vent cost one life and only hit the player who fell in.
 - Someone leaves: their items stay where they were. The host leaves: the player who joined first takes over.

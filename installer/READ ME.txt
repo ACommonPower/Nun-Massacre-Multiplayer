@@ -5,7 +5,9 @@ Everybody needs the same version of the game and the mod.
 
 MAC
 1. Open "Install".
-2. If it is blocked: System Settings > Privacy & Security > Open Anyway.
+2. If it is blocked: click Done. Open System Settings > Privacy & Security and
+   scroll to the very bottom. Under "Security" it says "Install" was blocked to
+   protect your Mac. Click Open Anyway.
 3. Press INSTALL.
 
 WINDOWS

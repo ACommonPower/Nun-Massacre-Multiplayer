@@ -11,7 +11,7 @@ namespace NunMP.Sync
     public class Voice : MonoBehaviour
     {
         public const int Rate = 24000;
-        const byte FlagDead = 1, FlagRawPcm = 2, FlagRadio = 4, FlagOpus = 8;
+        const byte FlagDead = 1, FlagRawPcm = 2, FlagOpus = 8;
 
         public static bool PushToTalk = PlayerPrefs.GetInt("nunmp_ptt", 1) == 1;
         public static float Volume = PlayerPrefs.GetFloat("nunmp_voicevol", 1f);
@@ -19,20 +19,20 @@ namespace NunMP.Sync
         public static bool Transmitting;
         public static float MyLevel;
         static readonly Dictionary<byte, Speaker> speakers = new Dictionary<byte, Speaker>();
-        static readonly Dictionary<byte, Speaker> radioSpeakers = new Dictionary<byte, Speaker>();
-        public static bool RadioTx, TestRadio, TestPTT;
+        static Speaker own; public static Speaker Own => own;
+        public static bool OwnEcho = PlayerPrefs.GetInt("nunmp_ownecho", 1) == 1;
+        public static bool TestPTT;
         public static bool MicTest;
         public static EVoiceResult LastResult = EVoiceResult.k_EVoiceResultNotInitialized;
         public static float LastData = -99, KeyHeldSince = -1;
         public static EVoiceResult LastDecode; public static int LastPacket, LastPcm, Peak;
-        static float nextRadioNoise;
         static readonly byte[] capBuf = new byte[8192], pcmBuf = new byte[Rate * 2 * 2];
         static bool recording;
         static float stopAt, nextNoise, hangover, pttTail;
         static readonly Queue<(byte[] data, int frames)> preroll = new Queue<(byte[], int)>(); static int prerollFrames;
         static float toneUntil;
 
-        public static void SaveSettings() { PlayerPrefs.SetInt("nunmp_ptt", PushToTalk ? 1 : 0); PlayerPrefs.SetFloat("nunmp_voicevol", Volume); }
+        public static void SaveSettings() { PlayerPrefs.SetInt("nunmp_ptt", PushToTalk ? 1 : 0); PlayerPrefs.SetFloat("nunmp_voicevol", Volume); PlayerPrefs.SetInt("nunmp_ownecho", OwnEcho ? 1 : 0); }
 
         public static void Init()
         {
@@ -45,17 +45,10 @@ namespace NunMP.Sync
                 bool raw = (flags & FlagRawPcm) != 0, dead = (flags & FlagDead) != 0;
                 if ((flags & FlagOpus) != 0) { data = DirectMic.Decode(slot, data); raw = true; }
                 GetSpeaker(slot)?.Feed(data, raw, dead);
-                if ((flags & FlagRadio) != 0 && Radio.HasRadio && !LivesSync.Spectating && !dead)
-                {
-                    if (!radioSpeakers.TryGetValue(slot, out var rs) || !rs) radioSpeakers[slot] = rs = Speaker.Create(slot, radio: true);
-                    rs.Feed(data, raw, false);
-                    RadioNoise();
-                }
             });
             Session.PeerLeft += slot =>
             {
                 if (speakers.TryGetValue(slot, out var s) && s) Destroy(s.gameObject); speakers.Remove(slot);
-                if (radioSpeakers.TryGetValue(slot, out var rs) && rs) Destroy(rs.gameObject); radioSpeakers.Remove(slot);
                 DirectMic.Forget(slot);
             };
         }
@@ -73,21 +66,21 @@ namespace NunMP.Sync
 
         void Update()
         {
-            bool live = (GameFlow.InGame || MicTest) && (!Muted || MicTest || TestPTT || TestRadio);
+            bool live = (GameFlow.InGame || MicTest) && (!Muted || MicTest || TestPTT);
+            if (Muted && !live && GameFlow.InGame && Time.unscaledTime < toneUntil) { SendTone(); NunHearsMe(); return; }
             if (!live)
             {
                 if (recording) { SteamUser.StopVoiceRecording(); recording = false; }
                 DirectMic.Stop();
                 Transmitting = false;
-                if (!GameFlow.InGame && speakers.Count + radioSpeakers.Count > 0)
+                if (!GameFlow.InGame && (speakers.Count > 0 || own))
                 {
-                    foreach (var s in speakers.Values.Concat(radioSpeakers.Values)) if (s) Destroy(s.gameObject);
-                    speakers.Clear(); radioSpeakers.Clear();
+                    foreach (var s in speakers.Values) if (s) Destroy(s.gameObject);
+                    speakers.Clear(); if (own) Destroy(own.gameObject); own = null;
                 }
                 return;
             }
-            RadioTx = Radio.HasRadio && !LivesSync.Spectating && (Input.GetKey(Radio.Key) || TestRadio);
-            bool keyHeld = Input.GetKey(Key) || RadioTx || TestPTT;
+            bool keyHeld = Input.GetKey(Key) || TestPTT;
             if (keyHeld && KeyHeldSince < 0) KeyHeldSince = Time.unscaledTime; else if (!keyHeld) KeyHeldSince = -1;
             bool want = MicTest || !PushToTalk || keyHeld;
             if (DirectMic.InUse)
@@ -104,7 +97,7 @@ namespace NunMP.Sync
                     if (send)
                     {
                         if (preroll.Count > 0) { foreach (var pr in preroll) Send(pr.data, FlagOpus); preroll.Clear(); prerollFrames = 0; }
-                        LastData = Time.unscaledTime; Send(mu, FlagOpus);
+                        LastData = Time.unscaledTime; Send(mu, FlagOpus); HearMyself(DirectMic.Pcm, DirectMic.PcmBytes);
                     }
                     else
                     {
@@ -132,7 +125,7 @@ namespace NunMP.Sync
                 if (GameFlow.InGame) Send(pkt, 0);
                 LastDecode = SteamUser.DecompressVoice(pkt, n, pcmBuf, (uint)pcmBuf.Length, out var pn, Rate);
                 LastPacket = (int)n; LastPcm = (int)pn;
-                if (LastDecode == EVoiceResult.k_EVoiceResultOK) { MyLevel = Rms(pcmBuf, (int)pn); Peak = 0; for (int i = 0; i + 1 < pn; i += 2) Peak = Mathf.Max(Peak, Mathf.Abs((short)(pcmBuf[i] | (pcmBuf[i + 1] << 8)))); }
+                if (LastDecode == EVoiceResult.k_EVoiceResultOK) { if (GameFlow.InGame) HearMyself(pcmBuf, (int)pn); MyLevel = Rms(pcmBuf, (int)pn); Peak = 0; for (int i = 0; i + 1 < pn; i += 2) Peak = Mathf.Max(Peak, Mathf.Abs((short)(pcmBuf[i] | (pcmBuf[i + 1] << 8)))); }
             }
             else MyLevel = Mathf.MoveTowards(MyLevel, 0, Time.unscaledDeltaTime * 2);
             Transmitting = Time.unscaledTime - LastData < 0.3f;
@@ -143,9 +136,9 @@ namespace NunMP.Sync
 
         static void Send(byte[] payload, byte extra)
         {
-            byte flags = (byte)(extra | (LivesSync.Spectating ? FlagDead : 0) | (RadioTx ? FlagRadio : 0));
+            byte flags = (byte)(extra | (LivesSync.Spectating ? FlagDead : 0));
             foreach (var p in Session.Peers.Values)
-                if (p.Slot != Session.MySlot && ((flags & (FlagDead | FlagRadio)) != 0 || InEarshot(p.Slot)))
+                if (p.Slot != Session.MySlot && ((flags & FlagDead) != 0 || InEarshot(p.Slot)))
                 {
                     Session.SendTo(p, Msg.Voice, w => { w.Write(flags); w.Write(payload); }, true);
                     SentBytes += payload.Length + 3; SentTo++;
@@ -174,7 +167,7 @@ namespace NunMP.Sync
                 b[i * 2] = (byte)v; b[i * 2 + 1] = (byte)(v >> 8);
             }
             Transmitting = true; MyLevel = 0.5f;
-            Send(b, FlagRawPcm);
+            Send(b, FlagRawPcm); HearMyself(b, b.Length);
         }
 
         public static string Status
@@ -194,11 +187,11 @@ namespace NunMP.Sync
             }
         }
 
-        static void RadioNoise()
+        static void HearMyself(byte[] pcm, int bytes)
         {
-            if (!Rules.NunHearsVoice || NunMode.IAmNun || Time.unscaledTime < nextRadioNoise || !PlayerSync.Local) return;
-            nextRadioNoise = Time.unscaledTime + 0.6f;
-            Message.Detectable.NoiseMadeEvent?.Invoke(PlayerSync.Local.transform.position, 7f);
+            if (!OwnEcho || LivesSync.Spectating || NunMode.IAmNun || !PlayerSync.Local) return;
+            if (!own) own = Speaker.Create(Session.MySlot, true);
+            own.Feed(pcm, bytes);
         }
 
         static void NunHearsMe()
@@ -221,9 +214,8 @@ namespace NunMP.Sync
         {
             if (!GameFlow.InGame || UI.LobbyMenu.Open || Event.current.type != EventType.Repaint) return;
             float x = UI.Hud.W - 30, y = UI.Hud.H - 34;
-            if (Transmitting) UI.Hud.Text((LivesSync.Spectating ? "MIC (only the dead hear you) " : RadioTx ? "RADIO " : "MIC ") + UI.Hud.Meter(MyLevel * 4, 6), x, y, TextAnchor.UpperRight, 14);
+            if (Transmitting) UI.Hud.Text((LivesSync.Spectating ? "MIC (only the dead hear you) " : "MIC ") + UI.Hud.Meter(MyLevel * 4, 6), x, y, TextAnchor.UpperRight, 14);
             else if (KeyHeldSince >= 0 && Time.unscaledTime - KeyHeldSince > 0.7f) UI.Hud.Text("NO SOUND FROM THE MICROPHONE", x, y, TextAnchor.UpperRight, 14);
-            else if (Radio.HasRadio && !NunMode.IAmNun) UI.Hud.Text("RADIO: HOLD B", x, y, TextAnchor.UpperRight, 14);
             var cam = Camera.main;
             if (!cam) return;
             foreach (var s in speakers.Values)
@@ -236,14 +228,14 @@ namespace NunMP.Sync
 
         public static string ShortStats => speakers.Count == 0 ? "nobody has talked yet" : string.Join("  ", speakers.Where(kv => kv.Value).Select(kv => $"{(Session.Peers.TryGetValue(kv.Key, out var p) ? p.Name : "#" + kv.Key)}: {kv.Value.Packets} pk, {kv.Value.Underruns} gaps, {kv.Value.Dropped * 1000 / Rate} ms dropped"));
 
-        public static string Debug => string.Join(" ", speakers.Select(kv => kv.Value ? kv.Value.Describe : "")) + " | radio: " + string.Join(" ", radioSpeakers.Select(kv => kv.Value ? kv.Value.Describe : "")) + " " + Radio.Debug;
+        public static string Debug => string.Join(" ", speakers.Select(kv => kv.Value ? kv.Value.Describe : "")) + (own ? " | me: " + own.Describe : "");
     }
 
     public class Speaker : MonoBehaviour
     {
         public byte Slot; public Vector3 Mouth => mouth;
-        public bool Dead, Talking, IsRadio;
-        AudioDistortionFilter dist; AudioEchoFilter echo; AudioHighPassFilter hp;
+        public bool Dead, Talking, IsOwn;
+        AudioDistortionFilter dist; AudioEchoFilter echo;
         bool demonOn;
         AudioSource src;
         AudioLowPassFilter lp;
@@ -258,9 +250,9 @@ namespace NunMP.Sync
         static readonly byte[] pcm = new byte[Voice.Rate * 2 * 2];
         string room = "-"; int walls; Vector3 mouth; float high = 1.6f; readonly Acoustics.Spot spot = new Acoustics.Spot();
 
-        public static Speaker Create(byte slot, bool radio = false)
+        public static Speaker Create(byte slot, bool own = false)
         {
-            var go = new GameObject((radio ? "NunMP Radio " : "NunMP Voice ") + slot);
+            var go = new GameObject((own ? "NunMP Echo " : "NunMP Voice ") + slot);
             DontDestroyOnLoad(go);
             var s = go.AddComponent<Speaker>();
             s.Slot = slot;
@@ -274,14 +266,8 @@ namespace NunMP.Sync
             s.src.dopplerLevel = 0;
             s.lp = go.AddComponent<AudioLowPassFilter>(); s.lp.cutoffFrequency = 22000;
             s.rev = go.AddComponent<AudioReverbFilter>(); s.rev.reverbPreset = AudioReverbPreset.Off;
-            s.IsRadio = radio;
-            if (radio)
-            {
-                s.src.spatialBlend = 0;
-                s.hp = go.AddComponent<AudioHighPassFilter>(); s.hp.cutoffFrequency = 650;
-                s.lp.cutoffFrequency = 3000;
-                s.dist = go.AddComponent<AudioDistortionFilter>(); s.dist.distortionLevel = 0.55f;
-            }
+            s.IsOwn = own;
+            if (own) { s.src.spatialBlend = 0; s.src.volume = 0; s.lp.cutoffFrequency = 5000; }
             s.src.Play();
             return s;
         }
@@ -298,9 +284,14 @@ namespace NunMP.Sync
             if (raw) { bytes = Mathf.Min(data.Length, pcm.Length); System.Array.Copy(data, pcm, bytes); }
             else if (SteamUser.DecompressVoice(data, (uint)data.Length, pcm, (uint)pcm.Length, out var n, Voice.Rate) == EVoiceResult.k_EVoiceResultOK) bytes = (int)n;
             else return;
+            Feed(pcm, bytes);
+        }
+
+        public void Feed(byte[] pcm, int bytes)
+        {
             float rms = Voice.Rms(pcm, bytes);
-            if (rms > 0.002f) agc = Mathf.Lerp(agc, Mathf.Clamp(0.12f / rms, 1f, 8f), 0.3f);
-            float g = agc * Voice.Volume;
+            if (rms > 0.002f && !IsOwn) agc = Mathf.Lerp(agc, Mathf.Clamp(0.12f / rms, 1f, 8f), 0.3f);
+            float g = IsOwn ? 1f : agc * Voice.Volume; int ahead = Voice.Rate / (IsOwn ? 14 : 5);
             lock (gate)
             {
                 for (int i = 0; i + 1 < bytes; i += 2)
@@ -309,15 +300,13 @@ namespace NunMP.Sync
                     wr = (wr + 1) % ring.Length;
                     if (buffered < ring.Length) buffered++; else rd = (rd + 1) % ring.Length;
                 }
-                if (!primed && buffered > Voice.Rate / 5) primed = true;
+                if (!primed && buffered > ahead) primed = true;
                 if (buffered > Voice.Rate * 12 / 10) { int drop = buffered - Voice.Rate / 5; rd = (rd + drop) % ring.Length; buffered -= drop; Dropped += drop; }
             }
             lastFeed = Time.unscaledTime; Packets++;
             lastFeedTicks = clock.ElapsedMilliseconds;
         }
 
-        readonly System.Random noise = new System.Random();
-        bool wasAudible; int squelch;
         void OnRead(float[] data)
         {
             lock (gate)
@@ -339,13 +328,6 @@ namespace NunMP.Sync
                     }
                     wasPlaying = have;
                     if (demonOn) x = PitchShift(x);
-                    if (IsRadio)
-                    {
-                        if (have != wasAudible) { squelch = Voice.Rate / 12; wasAudible = have; }
-                        float n = (float)(noise.NextDouble() * 2 - 1);
-                        if (have) x += n * 0.035f;
-                        if (squelch > 0) { x += n * 0.25f; squelch--; }
-                    }
                     data[i] = x;
                     outSum += x * x; if (++outN >= Voice.Rate / 4) { OutLevel = Mathf.Sqrt(outSum / outN); outSum = 0; outN = 0; }
                 }
@@ -387,13 +369,14 @@ namespace NunMP.Sync
         void Update()
         {
             Talking = Time.unscaledTime - lastFeed < 0.3f;
-            src.volume = 1f;
-            if (IsRadio)
+            if (IsOwn)
             {
-                var prox = PlayerSync.Puppets.TryGetValue(Slot, out var pz) && pz && Camera.main ? Vector3.Distance(Camera.main.transform.position, pz.transform.position) : 99f;
-                src.volume = prox < 6f ? 0f : 0.9f;
+                if (Camera.main) { transform.position = mouth = Camera.main.transform.position; }
+                src.volume = Mathf.MoveTowards(src.volume, back, Time.unscaledDeltaTime);
+                if (Time.unscaledTime >= nextEnv) { nextEnv = Time.unscaledTime + 0.3f; Room(null); }
                 return;
             }
+            src.volume = 1f;
             Demon(NunMode.Active && Slot == Rules.NunSlot);
             if (Dead) { src.spatialBlend = 0; lp.cutoffFrequency = 22000; rev.reverbPreset = AudioReverbPreset.Off; return; }
             src.spatialBlend = 1;
@@ -422,7 +405,7 @@ namespace NunMP.Sync
         void Room(Puppet p)
         {
             var at = mouth;
-            if (p && (p.Flags & PlayerFlags.InVent) != 0) { Set(AudioReverbPreset.SewerPipe, "vent"); return; }
+            if (p && (p.Flags & PlayerFlags.InVent) != 0 || IsOwn && PlayerSync.InVent) { Set(AudioReverbPreset.SewerPipe, "vent"); return; }
             bool roof = Physics.Raycast(at, Vector3.up, 25f, EnvMask, QueryTriggerInteraction.Ignore);
             if (!roof) { Set(AudioReverbPreset.Plain, "outside"); return; }
             var d = new List<float>();
@@ -438,8 +421,30 @@ namespace NunMP.Sync
             else Set(AudioReverbPreset.Auditorium, "hall");
         }
 
-        void Set(AudioReverbPreset preset, string name) { if (rev.reverbPreset != preset) rev.reverbPreset = preset; room = name; }
+        void Set(AudioReverbPreset preset, string name)
+        {
+            if (IsOwn) { if (room != name) Answer(name); room = name; return; }
+            if (rev.reverbPreset != preset) rev.reverbPreset = preset; room = name;
+        }
 
-        public string Describe { get { lock (gate) return $"s{Slot}{(IsRadio ? "R" : "")}{(demonOn ? "(demon)" : "")}:{(Talking ? "talking" : "quiet")} buf={buffered * 1000 / Voice.Rate}ms pk={Packets} gaps={Underruns} dropped={Dropped * 1000 / Voice.Rate}ms gain={agc:0.0} out={OutLevel:0.000} walls={walls} room={room} lp={lp.cutoffFrequency:0}{(Dead ? " DEAD" : "")}"; } }
+        float back;
+        void Answer(string name)
+        {
+            rev.reverbPreset = AudioReverbPreset.User; rev.dryLevel = -10000; rev.room = 0; rev.diffusion = 100; rev.density = 100;
+            switch (name)
+            {
+                case "hall": back = 0.2f; Tail(4.3f, 0.59f, -476, -789, 0.02f, -289, 0.03f); break;
+                case "corridor": back = 0.1f; Tail(2.7f, 0.79f, -237, -1214, 0.013f, 395, 0.02f); break;
+                case "vent": back = 0.07f; Tail(2.8f, 0.14f, -1000, 429, 0.014f, 1023, 0.021f); break;
+                case "room": back = 0.05f; Tail(2.3f, 0.64f, -300, -711, 0.012f, 83, 0.017f); break;
+                default: back = 0; break;
+            }
+        }
+        void Tail(float decay, float decayHigh, float high, float first, float firstAfter, float rest, float restAfter)
+        {
+            rev.decayTime = decay; rev.decayHFRatio = decayHigh; rev.roomHF = high; rev.reflectionsLevel = first; rev.reflectionsDelay = firstAfter; rev.reverbLevel = rest; rev.reverbDelay = restAfter;
+        }
+
+        public string Describe { get { lock (gate) return $"s{Slot}{(IsOwn ? "(me)" : "")}{(demonOn ? "(demon)" : "")}:{(Talking ? "talking" : "quiet")} buf={buffered * 1000 / Voice.Rate}ms pk={Packets} gaps={Underruns} dropped={Dropped * 1000 / Voice.Rate}ms gain={agc:0.0} out={OutLevel:0.000} walls={walls} room={room} lp={lp.cutoffFrequency:0}{(Dead ? " DEAD" : "")}"; } }
     }
 }

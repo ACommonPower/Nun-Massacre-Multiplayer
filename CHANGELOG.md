@@ -1,5 +1,12 @@
 # Changes
 
+## 0.9.1
+
+- The walkie-talkie is gone. You hear each other by distance only, muffled by walls.
+- Halls, corridors and vents echo your own voice too. Can be switched off under *Voice and sound*.
+- Whistle with **2** instead of G.
+- Clearer steps for a blocked installer on the Mac.
+
 ## 0.9.0
 
 **New**

@@ -23,6 +23,7 @@ namespace NunMP.Sync
         static OpusEncoder enc;
         static readonly short[] frame = new short[Frame]; static int framed;
         static readonly byte[] opusOut = new byte[255];
+        public static byte[] Pcm = new byte[Voice.Rate * 2]; public static int PcmBytes;
 
         public static float ToneUntil; static float tonePh;
         static AudioClip clip;
@@ -77,7 +78,7 @@ namespace NunMP.Sync
                 enc.Bitrate = Bitrate; enc.UseVBR = true; enc.SignalType = OpusSignal.OPUS_SIGNAL_VOICE; enc.Complexity = 5;
             }
             float gain = AutoBoost ? AutoGain : Boost;
-            double sum = 0;
+            double sum = 0; PcmBytes = 0; if (Pcm.Length < n * 2) Pcm = new byte[n * 2];
             List<byte> outb = null;
             for (int i = 0; i < n; i++)
             {
@@ -85,7 +86,7 @@ namespace NunMP.Sync
                 x = x / (1f + Mathf.Abs(x) * 0.35f) * 1.35f;
                 x = Mathf.Clamp(x, -1f, 1f);
                 sum += x * x;
-                frame[framed++] = (short)(x * 32767);
+                var s = (short)(x * 32767); frame[framed++] = s; Pcm[PcmBytes++] = (byte)s; Pcm[PcmBytes++] = (byte)(s >> 8);
                 if (framed < Frame) continue;
                 framed = 0;
                 int len = enc.Encode(frame, 0, Frame, opusOut, 0, opusOut.Length);

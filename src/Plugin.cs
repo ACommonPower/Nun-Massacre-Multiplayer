@@ -46,7 +46,6 @@ namespace NunMP
             Sync.Safety.Init();
             Sync.Strike.Init();
             Sync.Voice.Init();
-            Sync.Radio.Init();
             Sync.Whistle.Init();
             Sync.DoorSync.Init();
             Sync.Beds.Init();

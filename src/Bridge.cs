@@ -26,7 +26,7 @@ namespace NunMP
             var pid = System.Diagnostics.Process.GetCurrentProcess().Id;
             cmdFile = Path.Combine(BepInEx.Paths.BepInExRootPath, $"nunmp_cmd_{pid}.txt");
             outFile = Path.Combine(BepInEx.Paths.BepInExRootPath, $"nunmp_out_{pid}.txt");
-            if (Silent) AudioListener.volume = 0;
+            if (Silent) AudioListener.volume = Lab.Hush;
             File.WriteAllText(outFile, "");
         }
 
@@ -35,7 +35,7 @@ namespace NunMP
         void Late()
         {
             if (!Silent) return;
-            AudioListener.volume = 0;
+            AudioListener.volume = Lab.Hush;
             if (Time.unscaledTime < nextVideo) return; nextVideo = Time.unscaledTime + 0.1f;
             foreach (var a in FindObjectsOfType<AudioSource>()) if (a.ignoreListenerVolume) a.ignoreListenerVolume = false;
             foreach (var v in FindObjectsOfType<UnityEngine.Video.VideoPlayer>()) for (ushort i = 0; i < v.audioTrackCount; i++) v.SetDirectAudioMute(i, true);
@@ -578,8 +578,6 @@ namespace NunMP
                 case "nun": return $"iAmNun={Sync.NunMode.IAmNun} active={Sync.NunMode.Active} aim={Sync.NunPlayer.AimSlot} stamina={Sync.NunPlayer.Stamina:0.00} sprinting={Sync.NunMode.Sprinting} sneak={Sync.NunMode.Sneaking} lurk={Sync.NunPlayer.Lurking} seenAgo={Sync.NunPlayer.SeenAgo:0} pings={Sync.NunPlayer.PingsOn} shot={Sync.NunPlayer.ShotLeft:0} fov={(Camera.main ? Camera.main.fieldOfView : 0):0} nunpos={(Sync.NunSync.Killer ? Sync.NunSync.Killer.transform.position.ToString() : "-")} {Sync.NunMode.SeeDebug}";
                 case "pref": Net.Session.SendPref(byte.Parse(arg)); if (Net.Session.IsHost) { Sync.Rules.NunSkin = byte.Parse(arg); Net.Session.SendRoster(); } return "pref " + arg;
                 case "skin": return $"current={SkinSwapper.CurrentID} rule={Sync.Rules.NunSkin} model={(Sync.NunSync.Killer ? string.Join(",", Sync.NunSync.Killer.transform.Find("Model").Cast<Transform>().Where(t => t.gameObject.activeSelf).Select(t => t.name)) : "-")}";
-                case "takeradio": Sync.Radio.Take(int.Parse(arg)); return Sync.Radio.Debug;
-                case "radiotone": Sync.Voice.TestRadio = true; Sync.Voice.ToneTest(float.Parse(arg)); return "radio tone";
                 case "mictest": Sync.Voice.MicTest = arg == "1"; return "mictest " + arg;
                 case "micstatus": return $"status={Sync.Voice.Status} level={Sync.Voice.MyLevel:0.000} tx={Sync.Voice.Transmitting} result={Sync.Voice.LastResult} decode={Sync.Voice.LastDecode} pkt={Sync.Voice.LastPacket}B pcm={Sync.Voice.LastPcm}B peak={Sync.Voice.Peak}";
                 case "mics": return string.Join(" | ", Microphone.devices) + " -> using " + Sync.DirectMic.Device + " direct=" + Sync.DirectMic.UseDirect + " boost=" + Sync.DirectMic.Boost;
@@ -587,6 +585,10 @@ namespace NunMP
                 case "f2": if (UI.LobbyMenu.Open) UI.LobbyMenu.Close(); else UI.LobbyMenu.Show(); return "toggled";
                 case "cursor": return $"lock={Cursor.lockState} visible={Cursor.visible} canMouseLook={Sync.PlayerSync.Local?.firstPersonController?.canMouseLook} panel={UI.LobbyMenu.Open}";
                 case "notice": { Sync.NunPlayer.PlayNotice(); var n = GameObject.Find("NunMP Notice")?.GetComponent<AudioSource>(); return n ? $"clip={n.clip?.name} vol={n.volume} playing={n.isPlaying} mixer={(n.outputAudioMixerGroup ? n.outputAudioMixerGroup.name : "none")}" : "no notice source"; }
+                case "echo": return Lab.Echo(arg);
+                case "mic": return Lab.Mic();
+                case "rooms": return Lab.Rooms();
+                case "digits": return string.Join("\n", Rewired.ReInput.players.GetPlayer(0).controllers.maps.GetAllMaps(Rewired.ControllerType.Keyboard).SelectMany(m => m.AllMaps.Select(e => $"{e.elementIdentifierName} = {Rewired.ReInput.mapping.GetAction(e.actionId)?.name} on={m.enabled}")).Distinct());
                 case "tone": Sync.Voice.ToneTest(float.Parse(arg)); return "tone for " + arg + "s";
                 case "shootnun":
                     {

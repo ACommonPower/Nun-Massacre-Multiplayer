@@ -55,7 +55,6 @@ namespace NunMP.Sync
                 case (byte)WEv.FsmEvent: case (byte)WEv.StateChange: case (byte)WEv.Glass: case (byte)Ev.FlipBed: case Hands.LeaveEv: return true;
                 case (byte)WEv.Light: case (byte)WEv.Cabinet: key = ev + r.ReadString(); return true;
                 case (byte)WEv.ItemTaken: case (byte)WEv.ItemThrown: case Items.DropEv: key = "item" + r.ReadString(); return true;
-                case Radio.TakenEv: case Radio.BackEv: key = "radio" + r.ReadByte(); return true;
                 case (byte)NEv.Trap: case (byte)NEv.TrapGone: key = "trap" + r.ReadInt32(); return true;
                 case (byte)NEv.Gas: key = "gas"; return true;
                 case (byte)LEv.Lives: key = "lives"; return true;

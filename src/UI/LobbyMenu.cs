@@ -564,6 +564,7 @@ namespace NunMP.UI
             Title("- VOICE AND SOUND -"); Gap(8);
             Tick("Push to talk (hold V)", Voice.PushToTalk, () => { Voice.PushToTalk = !Voice.PushToTalk; Voice.SaveSettings(); });
             Slide("Voice volume", Voice.Volume, 0, 3, v => { Voice.Volume = v; Voice.SaveSettings(); });
+            Tick("Rooms echo your own voice", Voice.OwnEcho, () => { Voice.OwnEcho = !Voice.OwnEcho; Voice.SaveSettings(); });
             Item("Microphone", () =>
             {
                 if (!DirectMic.InUse) { DirectMic.UseDirect = true; DirectMic.DeviceIndex = 0; }

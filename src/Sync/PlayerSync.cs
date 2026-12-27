@@ -15,7 +15,7 @@ namespace NunMP.Sync
     {
         public static readonly Dictionary<byte, Puppet> Puppets = new Dictionary<byte, Puppet>();
         public static pReferences Local;
-        static bool flashOn, lighterOn, inVent;
+        static bool flashOn, lighterOn, inVent; public static bool InVent => inVent;
         public static bool LocalLit => flashOn || lighterOn;
         public static bool LocalLighter => lighterOn;
         public static readonly Dictionary<byte, Vector3> LastGood = new Dictionary<byte, Vector3>();

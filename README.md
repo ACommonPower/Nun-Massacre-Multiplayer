@@ -26,6 +26,11 @@ Everybody needs the same version of the game and of the mod. Mac: macOS 10.13 or
 
 macOS shows this for apps that are not registered with Apple. Only open an installer you got from here.
 
+**Or install with Terminal** (Mac, without *Open Anyway*): open Terminal, paste this line and press Return.
+```bash
+cd "$(mktemp -d)" && curl -fL -o nun.zip https://github.com/ACommonPower/Nun-Massacre-Multiplayer/releases/download/v0.9.5/Nun.Massacre.Multiplayer.0.9.5.Mac.zip && ditto -x -k nun.zip . && bash */Install.app/Contents/Resources/install.sh
+```
+
 ![The installer](docs/installer.png)
 
 The Mac installer makes a separate copy of the game. The Windows installer adds the mod to the game folder. REMOVE takes it out again.

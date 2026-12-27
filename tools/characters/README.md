@@ -9,3 +9,5 @@ Parts in those packs marked with another license are not used (`wdg_scruffy_bear
     python3 banner.py <output folder> <picture.png>
 
 `cast.py` says who wears what.
+
+Hynkel is made from the finished files, without the packs: `python3 hynkel.py ../../src/people`

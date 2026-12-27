@@ -63,7 +63,7 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 - Barbed wire and the acid vent only hit the player who fell in.
 - Someone leaves: their items stay where they were. The host leaves: the player who joined first takes over.
 - You see what your friends are holding, and see them throw it and whistle.
-- Twelve characters. Names and characters are never used twice.
+- Thirteen characters. Names and characters are never used twice.
 - Players connect directly to each other, encrypted. If two of them can't reach each other, another player passes the data on.
 
 **The nun**

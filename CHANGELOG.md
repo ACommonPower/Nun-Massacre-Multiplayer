@@ -1,5 +1,9 @@
 # Changes
 
+## 0.9.5
+
+- New character: Hynkel.
+
 ## 0.9.4
 
 - Voices are a third quieter.

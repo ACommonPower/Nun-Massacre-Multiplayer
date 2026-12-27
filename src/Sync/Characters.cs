@@ -11,7 +11,7 @@ namespace NunMP.Sync
         {
             new Kind("Drifter", "drifter"), new Kind("Babysitter", "babysitter"), new Kind("Butcher", "butcher"), new Kind("Night nurse", "nurse"), new Kind("Trucker", "trucker"),
             new Kind("Waitress", "waitress"), new Kind("Caretaker", "caretaker"), new Kind("Punk", "punk"), new Kind("Scarecrow", "scarecrow"), new Kind("Gravedigger", "gravedigger"),
-            new Kind("Viking", "viking"), new Kind("Nietzsche", "nietzsche"),
+            new Kind("Viking", "viking"), new Kind("Nietzsche", "nietzsche"), new Kind("Hynkel", "hynkel"),
         };
         public const byte Auto = 255;
         public static byte Mine { get => (byte)PlayerPrefs.GetInt("nunmp_character", Auto); set { PlayerPrefs.SetInt("nunmp_character", value); } }

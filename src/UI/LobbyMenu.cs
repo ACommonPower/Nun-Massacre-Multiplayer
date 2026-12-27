@@ -19,7 +19,7 @@ namespace NunMP.UI
             public float f, min, max; public Action<float> set; public int height = 25;
         }
         class Row { public Kind kind; public GameObject go; public Text label, value; public Selectable sel; public Image box, tick; public Spec spec; }
-        enum Page { Main, Extra, Nun, Name, Sound, Friend }
+        enum Page { Main, Extra, Nun, Name, Sound, Friend, Look, Volume }
 
         static LobbyMenu me;
         static Page page;
@@ -161,6 +161,7 @@ namespace NunMP.UI
                 rowsParent = box.transform;
             }
             foreach (var o in Others()) o.SetActive(false);
+            Stage.Hide();
             rows.Clear();
             if (nav) { nav.enabled = false; DestroyImmediate(nav); }
             for (int i = rowsParent.childCount - 1; i >= 0; i--) DestroyImmediate(rowsParent.GetChild(i).gameObject);
@@ -174,7 +175,7 @@ namespace NunMP.UI
 
         void Hide()
         {
-            open = false; typing = false; Voice.MicTest = false;
+            open = false; typing = false; Voice.MicTest = false; Stage.Hide();
             if (root) root.SetActive(false);
             if (main && !Others().Any(o => o.activeSelf)) main.SetActive(true);
         }
@@ -189,14 +190,16 @@ namespace NunMP.UI
             if (Others().Any(o => o.activeSelf)) { Hide(); return; }
             if (typing) Type();
             else if (Input.GetKeyDown(KeyCode.Escape) && InMenu) Back();
+            if (page == Page.Look) { if (Input.GetKeyDown(KeyCode.LeftArrow)) Turn(-1); else if (Input.GetKeyDown(KeyCode.RightArrow)) Turn(1); }
             if (Time.unscaledTime >= nextRefresh) { nextRefresh = Time.unscaledTime + (Voice.MicTest || typing ? 0.05f : 0.2f); Build(); }
         }
-        void Back() { if (page == Page.Main) Hide(); else OpenPage(page == Page.Nun ? Page.Extra : Page.Main); StopTyping(); }
+        void Back() { if (page == Page.Main) Hide(); else OpenPage(page == Page.Nun ? Page.Extra : page == Page.Volume ? Page.Sound : Page.Main); StopTyping(); }
 
         void Build()
         {
             specs = new List<Spec>();
-            if (page == Page.Main) { if (Session.Active) Lobby(); else Offline(); } else if (page == Page.Extra) ExtraPage(); else if (page == Page.Nun) NunPage(); else if (page == Page.Name) NamePage(); else if (page == Page.Friend) FriendPage(); else SoundPage();
+            if (page == Page.Main) { if (Session.Active) Lobby(); else Offline(); } else if (page == Page.Extra) ExtraPage(); else if (page == Page.Nun) NunPage(); else if (page == Page.Name) NamePage(); else if (page == Page.Friend) FriendPage(); else if (page == Page.Look) LookPage(); else if (page == Page.Volume) VolumePage(); else SoundPage();
+            if (page != Page.Look) Stage.Hide(); root.GetComponent<Image>().color = new Color(0, 0, 0, page == Page.Look ? 1f : 0.75f);
             if (Time.unscaledTime < noticeUntil && page == Page.Main) { Gap(6); Line(notice); }
             float tall = specs.Sum(s => s.height), room = 436 - 3 * (specs.Count - 1);
             if (tall > room) foreach (var s in specs) s.height = Mathf.FloorToInt(s.height * room / tall);
@@ -260,6 +263,8 @@ namespace NunMP.UI
                 {
                     var sl = (Slider)r.sel; sl.onValueChanged = new Slider.SliderEvent(); sl.wholeNumbers = false;
                     filling = true; sl.minValue = s.min; sl.maxValue = s.max; filling = false;
+                    foreach (var part in new[] { r.go.transform.Find("Background") as RectTransform, sl.handleRect ? sl.handleRect.parent as RectTransform : null })
+                        if (part) { part.anchorMin = new Vector2(1, part.anchorMin.y); part.anchorMax = new Vector2(1, part.anchorMax.y); part.sizeDelta = new Vector2(part.name == "Background" ? 146 : 122, part.sizeDelta.y); part.anchoredPosition = new Vector2(-73, part.anchoredPosition.y); }
                     sl.onValueChanged.AddListener(v => { if (!filling) r.spec.set?.Invoke(v); });
                 }
                 else if (r.sel is Button b)
@@ -455,12 +460,7 @@ namespace NunMP.UI
                 {
                     int look = Characters.Mine;
                     Item("Your name", () => OpenPage(Page.Name), Short(Shown, 20));
-                    Item("Your character", () =>
-                    {
-                        int n = look >= Characters.All.Length ? 0 : look + 1;
-                        while (n < Characters.All.Length && Session.Peers.Values.Any(p => p.Slot != Session.MySlot && p.Look == n)) n++;
-                        Session.SetLook(n < Characters.All.Length ? (byte)n : Characters.Auto);
-                    }, look < Characters.All.Length ? Characters.All[Characters.Of(Session.MySlot)].name : "Any");
+                    Item("Your character", () => { looking = Characters.Of(Session.MySlot); OpenPage(Page.Look); }, look < Characters.All.Length ? Characters.All[Characters.Of(Session.MySlot)].name : "Any");
                     var sk = Scenarios(); int now = Mathf.Max(0, sk.FindIndex(k => k.textureID == TextureSwapper.CurrentID));
                     if (sk.Count > 0) Item("Scenario", () => { sk[(now + 1) % sk.Count].ChooseSkin(); Session.SendRoster(); }, LanguageManager.get_Localization(sk[now].displayName), host);
                     Item("Difficulty", () => { DifficultyController.CurrentDifficulty = (DifficultyLevel)(((int)DifficultyController.CurrentDifficulty + 1) % 5); Session.SendRoster(); }, LanguageManager.get_Localization("menu_" + DifficultyController.CurrentDifficulty.ToString().ToLowerInvariant()), host);
@@ -474,6 +474,33 @@ namespace NunMP.UI
             else if (!host && waiting && InMenu) Line(Session.HostPlaying ? "They are playing - you're in for the next round" : "Waiting for the host to start");
             Item("Leave the lobby", Leave);
             Item("Back", Hide);
+        }
+
+        static int looking;
+        void Turn(int by) { looking = (looking + by + Characters.All.Length) % Characters.All.Length; Soon(); }
+        void LookPage()
+        {
+            if (!Session.Active || !Session.Connected || Session.GameStarted || !InMenu) { page = Page.Main; Stage.Hide(); if (Session.Active) Lobby(); else Offline(); return; }
+            var by = Session.Peers.Values.FirstOrDefault(p => p.Slot != Session.MySlot && p.Look == looking); bool mine = Characters.Mine == looking;
+            Title("- YOUR CHARACTER -"); Gap(244);
+            Title(Characters.All[looking].name);
+            Item("Next", () => Turn(1)); Item("Previous", () => Turn(-1));
+            Item("Select", () => { Session.SetLook((byte)looking); OpenPage(Page.Main); }, by != null ? "Taken by " + Short(by.Name, 14) : mine ? "In use" : "", by == null);
+            Item("Back", Back);
+            Stage.Show(root.transform, looking);
+        }
+
+        void VolumePage()
+        {
+            Title("- VOLUME -"); Gap(8);
+            Slide("Everything", Volumes.All, 0, 1, v => Volumes.Save("all", Volumes.All = v));
+            Slide("The nun", Volumes.Nun, 0, 1, v => Volumes.Nun = v);
+            Slide("Footsteps", Volumes.Steps, 0, 2, v => Volumes.Save("steps", Volumes.Steps = v));
+            Slide("Whistles", Volumes.Whistles, 0, 2, v => Volumes.Save("whistles", Volumes.Whistles = v));
+            Slide("Your own voice", Volumes.Own, 0, 1, v => Volumes.Save("own", Volumes.Own = v));
+            Slide("All voices", Voice.Volume, 0, 3, v => { Voice.Volume = v; Voice.SaveSettings(); });
+            if (Session.Active) foreach (var p in Session.Peers.Values.Where(p => p.Slot != Session.MySlot).OrderBy(p => p.Slot)) { var who = p.Who; Slide("Voice: " + Short(p.Name, 18), Volumes.Of(who), 0, 2, v => Volumes.Set(who, v)); }
+            Gap(8); Item("Back", Back);
         }
 
         void FriendPage()
@@ -528,7 +555,7 @@ namespace NunMP.UI
             Item("Inventory space", () => Do(() => Rules.Space = Spaces[(Array.IndexOf(Spaces, Rules.Space) + 1) % Spaces.Length]), Rules.Space == 0 ? "Original" : Rules.Space + " items", e);
             Item("Lives", () => Do(() => Rules.Lives = (Rules.Lives + 1) % 10), Rules.Lives == 0 ? "Original" : Rules.Lives.ToString(), e);
             Item("Lives belong to", () => Do(() => Rules.Mode = Rules.Mode == Rules.LivesMode.Shared ? Rules.LivesMode.PerPlayer : Rules.LivesMode.Shared), Rules.Mode == Rules.LivesMode.Shared ? "The whole team" : "Each player", e);
-            Item("Out of lives", () => Do(() => Rules.Out = Rules.Out == Rules.OutMode.Spectate ? Rules.OutMode.GameOverAll : Rules.OutMode.Spectate), Rules.Out == Rules.OutMode.Spectate ? "Watch the others" : "Game over for all", e);
+            if (Rules.Mode == Rules.LivesMode.PerPlayer) Item("Out of lives", () => Do(() => Rules.Out = Rules.Out == Rules.OutMode.Spectate ? Rules.OutMode.GameOverAll : Rules.OutMode.Spectate), Rules.Out == Rules.OutMode.Spectate ? "Watch the others" : "Game over for all", e);
             Tick("The nun hears you talk", Rules.NunHearsVoice, () => Do(() => Rules.NunHearsVoice = !Rules.NunHearsVoice), e);
             Item("How the nun behaves", () => OpenPage(Page.Nun), Rules.NunChanged ? "In use" : "");
             Tick("One of you plays the nun", Session.Mode == NunMode.Id, () => { Session.Mode = Session.Mode == NunMode.Id ? "coop" : NunMode.Id; Session.SendRoster(); }, e);
@@ -571,7 +598,7 @@ namespace NunMP.UI
             if (Time.unscaledTime > nextMics) { nextMics = Time.unscaledTime + 3f; mics = Microphone.devices; }
             Title("- VOICE AND SOUND -"); Gap(8);
             Tick("Push to talk (hold V)", Voice.PushToTalk, () => { Voice.PushToTalk = !Voice.PushToTalk; Voice.SaveSettings(); });
-            Slide("Voice volume", Voice.Volume, 0, 3, v => { Voice.Volume = v; Voice.SaveSettings(); });
+            Item("Volume", () => OpenPage(Page.Volume));
             Tick("Rooms echo your own voice", Voice.OwnEcho, () => { Voice.OwnEcho = !Voice.OwnEcho; Voice.SaveSettings(); });
             Item("Microphone", () =>
             {

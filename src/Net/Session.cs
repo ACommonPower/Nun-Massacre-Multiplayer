@@ -29,7 +29,7 @@ namespace NunMP.Net
 
     public static class Session
     {
-        public const string Version = "0.9.2";
+        public const string Version = "0.9.3";
         public const int MaxPlayers = 8;
         const float Timeout = 15f, LoadingTimeout = 60f, ConnectTimeout = 25f, HostTimeout = 8f, ClaimStep = 4f;
 

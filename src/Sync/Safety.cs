@@ -75,6 +75,7 @@ namespace NunMP.Sync
         }
 
         static readonly System.Collections.Generic.Dictionary<MoveInteractable, float> fell = new System.Collections.Generic.Dictionary<MoveInteractable, float>(); static readonly System.Collections.Generic.HashSet<MoveInteractable> gone = new System.Collections.Generic.HashSet<MoveInteractable>();
+        public static bool Lost(MoveInteractable m) => gone.Contains(m);
         static readonly System.Collections.Generic.Dictionary<ItemInteractable, float> sank = new System.Collections.Generic.Dictionary<ItemInteractable, float>();
         [HarmonyLib.HarmonyPatch(typeof(ThrowableItem), "dontFallForever")]
         static class Rocks

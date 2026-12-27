@@ -456,7 +456,7 @@ namespace NunMP
                             if (fi.GetValue(o) is System.Collections.Generic.List<UnityEngine.Object> refl) for (int q = 0; q < refl.Count; q++) lines.Add($"{nm}.{fi.Name}[{q}] {(refl[q] is Component rc ? rc.GetType().Name + " " + Plugin.Path_(rc.transform) : refl[q] is GameObject rg ? "GO " + Plugin.Path_(rg.transform) : refl[q] ? refl[q].name : "null")}");
                     return string.Join("\n", lines.Distinct()); }
                 case "crawl": if (arg == "all") { Sync.Crawl.TestAllTheWay = true; return "whole way"; } return arg == "go" ? Sync.Crawl.Begin(Sync.Targets.Current) : Sync.Crawl.Debug;
-                case "rule": { var fi = typeof(Sync.Rules).GetField(arg.Split(' ')[0]); fi.SetValue(null, bool.Parse(arg.Split(' ')[1])); return fi.Name + "=" + fi.GetValue(null); }
+                case "rule": { var fi = typeof(Sync.Rules).GetField(arg.Split(' ')[0]); var to = arg.Split(' ')[1]; fi.SetValue(null, fi.FieldType.IsEnum ? System.Enum.Parse(fi.FieldType, to) : System.Convert.ChangeType(to, fi.FieldType)); return fi.Name + "=" + fi.GetValue(null); }
                 case "look": Net.Session.SetLook(byte.Parse(arg)); return "look " + arg;
                 case "clips": return string.Join("\n", Resources.FindObjectsOfTypeAll<AudioSource>().Where(a => a.clip && Plugin.Path_(a.transform).Contains(arg)).Select(a => a.clip.name + " " + a.clip.length.ToString("0.0") + "s").Distinct());
                 case "down": if (arg != "") Sync.Down.TestHold = arg == "hold"; return Sync.Down.Debug;
@@ -653,6 +653,7 @@ namespace NunMP
                 case "notice": { Sync.NunPlayer.PlayNotice(); var n = GameObject.Find("NunMP Notice")?.GetComponent<AudioSource>(); return n ? $"clip={n.clip?.name} vol={n.volume} playing={n.isPlaying} mixer={(n.outputAudioMixerGroup ? n.outputAudioMixerGroup.name : "none")}" : "no notice source"; }
                 case "echo": return Lab.Echo(arg);
                 case "mic": return Lab.Mic();
+                case "ear": return Lab.Ear();
                 case "rooms": return Lab.Rooms();
                 case "digits": return string.Join("\n", Rewired.ReInput.players.GetPlayer(0).controllers.maps.GetAllMaps(Rewired.ControllerType.Keyboard).SelectMany(m => m.AllMaps.Select(e => $"{e.elementIdentifierName} = {Rewired.ReInput.mapping.GetAction(e.actionId)?.name} on={m.enabled}")).Distinct());
                 case "tone": Sync.Voice.ToneTest(float.Parse(arg)); return "tone for " + arg + "s";
@@ -663,6 +664,14 @@ namespace NunMP
                         GrannyClone.MessagesGranny.GunDamageEvent?.Invoke(col, 0f, col.bounds.center); return "shot " + Plugin.Path_(col.transform);
                     }
                 case "opustone": Sync.DirectMic.ToneUntil = Time.unscaledTime + float.Parse(arg); return "opus tone for " + arg + "s";
+                case "chase": return $"{Sync.Stride.Debug} | {Sync.Targets.Debug} | scares={Sync.NunSync.Scares} radar={Sync.NunSync.OnRadar} tape={Sync.Tape.Debug} vents={Sync.Vents.Times} thawed={Sync.DoorSync.Thawed}";
+                case "nunsounds": return Sync.NunAudio.Debug;
+                case "spots": return Sync.LivesSync.Spots(arg == "bed" ? LivesSystem.instance.respawnLocation.position : Sync.PlayerSync.Local.transform.position);
+                case "locked": return string.Join("\n", Sync.WorldSync.Doors.Select((m, i) => (m, i)).Where(x => x.m && (arg == "" ? !x.m.CanMove : Plugin.Path_(x.m.transform).Contains(arg))).Select(x => $"{x.i} {Plugin.Path_(x.m.transform)} can={x.m.CanMove} kin={x.m.GetComponent<Rigidbody>()?.isKinematic} limit={x.m.moveLimit} rot={x.m.transform.eulerAngles:F0}"));
+                case "doorrace": { var dm = Sync.WorldSync.Doors[int.Parse(arg)]; Sync.DoorSync.Remote(dm, dm.transform.position, dm.transform.rotation); dm.CanMove = true; return $"moved by a teammate, then unlocked: kin={dm.GetComponent<Rigidbody>().isKinematic}"; }
+                case "rects": return string.Join("\n", Resources.FindObjectsOfTypeAll<RectTransform>().Where(x => x.gameObject.activeInHierarchy && Plugin.Path_(x).Contains(arg)).Take(14).Select(x => { var c = new Vector3[4]; x.GetWorldCorners(c); var cv = x.GetComponentInParent<Canvas>().transform; var tx = x.GetComponent<Text>(); return $"{Plugin.Path_(x)} x {cv.InverseTransformPoint(c[0]).x:0}..{cv.InverseTransformPoint(c[2]).x:0} anch {x.anchorMin.x:0.00}-{x.anchorMax.x:0.00} pos {x.anchoredPosition.x:0} size {x.sizeDelta.x:0} pivot {x.pivot.x} scale {x.localScale.x} {(tx ? $"text='{tx.text}' {tx.alignment} {tx.preferredWidth:0}" : "")}"; }));
+                case "ownvol": Sync.Volumes.Own = float.Parse(arg); return "own " + Sync.Volumes.Own;
+                case "stage": return UI.Stage.Debug;
                 case "voice": return $"sent={Sync.Voice.SentBytes}B/{Sync.Voice.SentTo}pk tx={Sync.Voice.Transmitting} level={Sync.Voice.MyLevel:0.00} ptt={Sync.Voice.PushToTalk} | {Sync.Voice.Debug}";
                 case "audio":
                     {

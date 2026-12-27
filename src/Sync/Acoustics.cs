@@ -132,7 +132,7 @@ namespace NunMP.Sync
                     if (s.want < 20000 && !s.lp) s.lp = s.a.gameObject.AddComponent<AudioLowPassFilter>();
                 }
                 s.cut = Mathf.Exp(Mathf.Lerp(Mathf.Log(s.cut), Mathf.Log(s.want), 1 - Mathf.Exp(-9f * Time.unscaledDeltaTime)));
-                if (s.lp) { s.lp.cutoffFrequency = s.cut; s.lp.enabled = s.cut < 21000; }
+                if (s.lp) { s.lp.cutoffFrequency = s.cut; }
             }
         }
 

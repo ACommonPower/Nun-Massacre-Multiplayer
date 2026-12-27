@@ -39,6 +39,7 @@ namespace NunMP.Sync
         public static void Record(byte slot, int seq, byte[] d)
         {
             if (!Session.GameStarted || d.Length == 0 || Session.Mode == NunMode.Id) return;
+            if (d[0] == (byte)LEv.Again) { log.RemoveAll(x => x.key != null && x.key.StartsWith("out")); return; }
             string key;
             try { if (!Key(slot, d, out key)) return; } catch (EndOfStreamException) { return; }
             if (key != null) log.RemoveAll(x => x.key == key);

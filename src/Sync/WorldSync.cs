@@ -32,7 +32,7 @@ namespace NunMP.Sync
         static readonly Stack<GameObject> execOwners = new Stack<GameObject>();
         static System.Action savedClear;
 
-        public static bool IsTool(ItemInteractable it) => it.name.Contains("Radar") || it.name.Contains("Flashlight");
+        public static bool IsTool(ItemInteractable it) => it.name.Contains("Flashlight");
 
         static readonly Regex LocalOnly = new Regex("Vent Death Acid|Killer(?! Hide Door)|CRT|Video_Cameras|Vhs|LoseLife|Death Scene|Intro Outro|Credits|CFV|Snapshot|Enter Building|Can Pass|Player Detect|Warp to|Ending [Tt]rigger|END Lid|RockingChair|EndTrigger|Scare|Ghost|Flashlight|Main menu|Bootup");
 

@@ -56,6 +56,7 @@ namespace NunMP
             gameObject.AddComponent<Sync.Voice>();
             gameObject.AddComponent<Sync.LivesSync>();
             gameObject.AddComponent<Sync.Whistle>();
+            gameObject.AddComponent<Sync.Volumes>();
             gameObject.AddComponent<Sync.Beds>();
             gameObject.AddComponent<Sync.Hands>();
             gameObject.AddComponent<Sync.Acoustics>();

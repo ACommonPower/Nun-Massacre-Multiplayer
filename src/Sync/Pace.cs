@@ -90,7 +90,7 @@ namespace NunMP.Sync
             var bb = NunSync.Killer.GetComponent<Blackboard>(); var corners = bb.GetVariable<List<Transform>>("PossibleRetreat")?.value; var goal = bb.GetVariable<Transform>("RetreatPt"); var her = NunSync.Killer.transform.position;
             float Gap(Vector3 p) => people.Min(q => Vector3.Distance(p, q) + Mathf.Abs(p.y - q.y) * 2f);
             calmUntil = Time.time + Calm; foreach (var k in strain.Keys.ToList()) strain[k] = 0.2f;
-            bb.SetValue("CanAttack", false); bb.SetValue("IgnoreSight", false);
+            Targets.EndChase();
             if (goal != null && corners != null)
             {
                 var far = corners.Where(c => c && Vector3.Distance(c.position, her) > 6f && SheCan(her, c.position)).OrderByDescending(c => Gap(c.position)).FirstOrDefault();

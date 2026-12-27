@@ -190,7 +190,7 @@ namespace NunMP.Sync
             if (Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out var h, 1.5f, LayerMask.GetMask("Ground"), QueryTriggerInteraction.Ignore)) set = h.collider.CompareTag("GroundCarpet") ? fp.rubbleSteps : h.collider.CompareTag("GroundTile") ? fp.tileSteps : h.collider.CompareTag("GroundWood") ? fp.woodSteps : set;
             if (set == null || set.Length == 0) return;
             if (!steps.isPlaying) stepsAt.Reset(); stepsAt.Place(steps.transform, stepsLp, transform.position + Vector3.up * 0.1f, 0.1f);
-            steps.pitch = Random.Range(0.94f, 1.06f); steps.PlayOneShot(set[Random.Range(0, set.Length)], speed > 4f ? 0.6f : 0.32f);
+            steps.pitch = Random.Range(0.94f, 1.06f); steps.PlayOneShot(set[Random.Range(0, set.Length)], (speed > 4f ? 0.3f : 0.15f) * Volumes.Steps);
         }
         float deadUntil; Quaternion deadRot; Vector3 deadPos;
         public void PlayDeath()

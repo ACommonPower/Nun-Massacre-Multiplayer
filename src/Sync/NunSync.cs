@@ -37,7 +37,7 @@ namespace NunMP.Sync
                 fwd = r.ReadSingle(); turn = r.ReadSingle();
                 var b = r.ReadByte();
                 crouch = (b & 1) != 0; attack = (b & 2) != 0; active = (b & 4) != 0;
-                NunMode.Sneaking = (b & 8) != 0; NunMode.Sprinting = (b & 16) != 0;
+                NunMode.Sneaking = (b & 8) != 0; NunMode.Sprinting = (b & 16) != 0; Scares = (b & 32) != 0; OnRadar = (b & 64) != 0;
                 HostState = r.ReadString(); hostNode = r.ReadByte();
                 TargetSlot = r.ReadByte();
                 lean = r.ReadSByte() / 100f;
@@ -49,6 +49,7 @@ namespace NunMP.Sync
 
         internal static FSMOwner Fsm => Killer ? Killer.GetComponent<FSMOwner>() : null;
 
+        public static bool Scares, OnRadar;
         public static Vector3 Going; static Vector3 wasAt;
         static void Track()
         {
@@ -62,7 +63,7 @@ namespace NunMP.Sync
             if (!Killer) { Killer = GameObject.Find("Characters/Killer Stuff new/Killer"); if (!Killer) return; anim = Killer.GetComponent<Animator>(); }
             if (Session.MySlot == Driver) { if (NunMode.Active) StopAI(keepAgent: true); HostSend(); }
             else ClientDrive();
-            Track();
+            Track(); NunAudio.Tick(); Tape.Tick();
         }
 
         void HostSend()
@@ -70,6 +71,7 @@ namespace NunMP.Sync
             if (Time.unscaledTime < nextSend) return;
             nextSend = Time.unscaledTime + 0.05f;
             var t = Killer.transform;
+            Scares = !NunMode.Active && Targets.Scaring; var agent = Killer.GetComponent<NavMeshAgent>(); OnRadar = (NunMode.Active || !agent || !agent.enabled ? Going : agent.velocity).sqrMagnitude >= 0.1f;
             var state = Fsm && Fsm.graph is FSM f && f.currentState != null ? f.currentStateName : "";
             HostState = state;
             byte node = Fsm && Fsm.graph is FSM g && g.currentState != null ? (byte)g.allNodes.IndexOf(g.currentState) : (byte)255;
@@ -79,7 +81,7 @@ namespace NunMP.Sync
                 w.Write(t.position.x); w.Write(t.position.y); w.Write(t.position.z);
                 w.Write(t.eulerAngles.y);
                 w.Write(anim.GetFloat("Forward")); w.Write(anim.GetFloat("Turn"));
-                w.Write((byte)((anim.GetBool("Crouch") ? 1 : 0) | (anim.GetBool("Attack") ? 2 : 0) | (Killer.activeInHierarchy ? 4 : 0) | (NunMode.Sneaking ? 8 : 0) | (NunMode.Sprinting ? 16 : 0)));
+                w.Write((byte)((anim.GetBool("Crouch") ? 1 : 0) | (anim.GetBool("Attack") ? 2 : 0) | (Killer.activeInHierarchy ? 4 : 0) | (NunMode.Sneaking ? 8 : 0) | (NunMode.Sprinting ? 16 : 0) | (Scares ? 32 : 0) | (OnRadar ? 64 : 0)));
                 w.Write(state ?? ""); w.Write(node);
                 w.Write(NunMode.Active ? NunPlayer.AimSlot : Targets.Current == Targets.LocalSlot ? Session.MySlot : Targets.Current);
                 w.Write((sbyte)Mathf.RoundToInt(NunPlayer.Lean * 100));
@@ -122,7 +124,7 @@ namespace NunMP.Sync
                 var bb = Killer.GetComponent<NodeCanvas.Framework.Blackboard>();
                 var spot = bb.GetVariable<Transform>("Target")?.value; var who = TargetSlot == Session.MySlot ? PlayerSync.Local?.transform : PlayerSync.Puppets.TryGetValue(TargetSlot, out var p) && p ? p.transform : null;
                 if (spot && who) spot.position = who.position;
-                g.TriggerState("Goto Last Visible Pt");
+                fsm.SendEvent("StopChase"); g.TriggerState("Goto Last Visible Pt");
             }
             else
             {

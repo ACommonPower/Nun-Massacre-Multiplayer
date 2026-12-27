@@ -14,8 +14,8 @@ namespace NunMP.Sync
     {
         public const byte LocalSlot = 255;
         public static byte Current = LocalSlot;
-        static bool gotOne; static byte dropped; static float droppedUntil;
-        public static bool Dropped(byte slot) => slot == dropped && Time.time < droppedUntil && Dist(slot) > 8f;
+        static bool gotOne; static byte dropped; static float droppedUntil, droppedNear = 8f;
+        public static bool Dropped(byte slot) => slot == dropped && Time.time < droppedUntil && Dist(slot) > droppedNear;
         static float lastSpot = -99;
         public static float SeenAgo => Time.time - lastSpot;
         static Blackboard bb;
@@ -186,13 +186,26 @@ namespace NunMP.Sync
 
         public static float Gap(byte slot) => Dist(slot);
         public static bool Hopeless(float far) => NunSync.Fsm && NunSync.Fsm.graph is NodeCanvas.StateMachines.FSM g && g.currentState != null && g.allNodes.IndexOf(g.currentState) is int n && n >= 28 && n <= 37 && n != 35 && n != 36 && Dist(Current) > far;
+        public static void EndChase()
+        {
+            if (!bb || !NunSync.Fsm) return; bool was = Engaged || Var("Jumpscared");
+            bb.SetValue("CanAttack", false); bb.SetValue("IgnoreSight", false);
+            if (was) NunSync.Fsm.SendEvent("StopChase");
+        }
+        public static bool Scaring => Var("Jumpscared");
+        public static void GiveUp(string why)
+        {
+            var spot = bb ? bb.GetVariable<Transform>("Target")?.value : null;
+            Plugin.Log.LogInfo($"nun {why}: lets {(Current == LocalSlot ? "host" : "slot " + Current)} go");
+            Leave(spot ? spot.position : NunSync.Killer.transform.position, 254); droppedNear = 3f;
+        }
         public static void Leave(Vector3 at, byte who)
         {
             var spot = bb.GetVariable<Transform>("Target")?.value; if (spot) spot.position = at;
-            dropped = Current; droppedUntil = Time.time + 12f;
+            dropped = Current; droppedUntil = Time.time + 12f; droppedNear = 8f;
             if (!(NunSync.Fsm.graph is NodeCanvas.StateMachines.FSM g)) return;
             if (who != 254 && CanBeHunted(who)) { Current = who; lastSpot = Time.time; Apply(); g.TriggerState("Chase"); return; }
-            bb.SetValue("CanAttack", false); bb.SetValue("IgnoreSight", false);
+            EndChase();
             g.TriggerState("Goto Last Visible Pt");
         }
 
@@ -201,7 +214,7 @@ namespace NunMP.Sync
             var fsm = NunSync.Fsm; if (!fsm || !(fsm.graph is NodeCanvas.StateMachines.FSM g)) return;
             var spot = bb.GetVariable<Transform>("Target")?.value; var body = Current == LocalSlot ? localPlayer : CurDummy.Root;
             if (spot && body) spot.position = body.position;
-            bb.SetValue("CanAttack", false); bb.SetValue("IgnoreSight", false);
+            EndChase();
             if (Mercy.Start()) Pace.GoAway("has beaten somebody down"); else g.TriggerState("Goto Last Visible Pt");
             Plugin.Log.LogInfo("nun leaves the one she beat down");
         }
@@ -287,7 +300,8 @@ namespace NunMP.Sync
         {
             static byte held; static float heldAt, tempted, nextSwap;
             public static float LostFor => held == Targets.Current ? Time.time - heldAt : 99;
-            const float Hold = 1.5f, Beside = 2.5f, Behind = 7f;
+            const float Hold = 1.5f, Beside = 2.5f;
+            static bool Closer(byte slot) { float a = Targets.Gap(slot), b = Targets.Gap(Targets.Current); return a < Beside && b > 5f || a + 3f < b * 0.75f; }
             static bool Prefix(Humanoid.Agent.EnemyHunter.Tasks.CanSeeSightDetectable __instance, ref bool __result)
             {
                 if (!Targets.HostMP || !NunSync.Killer || !__instance.agent || !__instance.agent.IsChildOf(NunSync.Killer.transform)) return true;
@@ -307,17 +321,17 @@ namespace NunMP.Sync
                     if (Memory.Due)
                     {
                         bool beside = false;
-                        if (Targets.Current != Targets.LocalSlot && Targets.LocalEligible && Look(__instance, null)) { Memory.See(Targets.LocalSlot, PlayerSync.Local.transform.position); if (Targets.Gap(Targets.LocalSlot) < Beside) { beside = true; seen.Add(Targets.LocalSlot); } }
-                        foreach (var d in Targets.Dummies) if (d.Slot != Targets.Current && Look(__instance, d)) { Memory.See(d.Slot, d.Root.position); if (Targets.Gap(d.Slot) < Beside) { beside = true; seen.Add(d.Slot); } }
-                        tempted = beside && Targets.Gap(Targets.Current) > Behind ? tempted + 0.2f : 0;
-                        if (tempted >= 0.6f && Time.time > nextSwap) { tempted = 0; nextSwap = Time.time + 6f; Plugin.Log.LogInfo("nun takes the one right next to her"); Targets.Spotted(seen); __result = true; return false; }
+                        if (Targets.Current != Targets.LocalSlot && Targets.LocalEligible && Look(__instance, null)) { Memory.See(Targets.LocalSlot, PlayerSync.Local.transform.position); if (!Vents.LetsBe(Targets.LocalSlot) && !Targets.Dropped(Targets.LocalSlot) && Closer(Targets.LocalSlot)) { beside = true; seen.Add(Targets.LocalSlot); } }
+                        foreach (var d in Targets.Dummies) if (d.Slot != Targets.Current && Look(__instance, d)) { Memory.See(d.Slot, d.Root.position); if (!Vents.LetsBe(d.Slot) && !Targets.Dropped(d.Slot) && Closer(d.Slot)) { beside = true; seen.Add(d.Slot); } }
+                        tempted = beside ? tempted + 0.2f : 0;
+                        if (tempted >= 0.6f && Time.time > nextSwap) { tempted = 0; nextSwap = Time.time + 6f; Plugin.Log.LogInfo("nun takes the one who is closer"); Targets.Spotted(seen); __result = true; return false; }
                         seen.Clear();
                     }
                     if (held != Targets.Current) { held = Targets.Current; heldAt = Time.time; }
                     if (Look(__instance, Targets.CurDummy)) { heldAt = Time.time; __result = true; return false; }
                     if (Time.time - heldAt < Hold && Targets.CanBeHunted(held)) return false;
-                    if (Targets.Current != Targets.LocalSlot && Targets.LocalEligible && !Targets.Dropped(Targets.LocalSlot) && Near(Targets.LocalSlot) && Look(__instance, null)) seen.Add(Targets.LocalSlot);
-                    foreach (var d in Targets.Dummies) if (d.Slot != Targets.Current && !Targets.Dropped(d.Slot) && Near(d.Slot) && Look(__instance, d)) seen.Add(d.Slot);
+                    if (Targets.Current != Targets.LocalSlot && Targets.LocalEligible && !Targets.Dropped(Targets.LocalSlot) && !Vents.LetsBe(Targets.LocalSlot) && Near(Targets.LocalSlot) && Look(__instance, null)) seen.Add(Targets.LocalSlot);
+                    foreach (var d in Targets.Dummies) if (d.Slot != Targets.Current && !Targets.Dropped(d.Slot) && !Vents.LetsBe(d.Slot) && Near(d.Slot) && Look(__instance, d)) seen.Add(d.Slot);
                 }
                 Targets.Spotted(seen);
                 __result = seen.Count > 0;

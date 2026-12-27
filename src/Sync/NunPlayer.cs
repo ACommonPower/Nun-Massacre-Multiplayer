@@ -269,7 +269,7 @@ namespace NunMP.Sync
 
         void OnGUI()
         {
-            if (!NunMode.IAmNun || UI.LobbyMenu.Open || Event.current.type != EventType.Repaint) return;
+            if (!NunMode.IAmNun || LivesSync.Ended || UI.LobbyMenu.Open || Event.current.type != EventType.Repaint) return;
             float w = UI.Hud.W, h = UI.Hud.H; bool hit = Time.time < hitFlashUntil;
             if (Time.time < shotFlashUntil) UI.Hud.Fill(0, 0, w, h, new Color(0.7f, 0, 0, 0.55f * (shotFlashUntil - Time.time) / 1.5f));
             if (hit) UI.Hud.Text("HIT", w / 2, h / 2 - 34, TextAnchor.MiddleCenter, 24, UI.Hud.Red);

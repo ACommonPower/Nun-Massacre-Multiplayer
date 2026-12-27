@@ -40,6 +40,7 @@ namespace NunMP.Sync
             if (Microphone.devices.Length == 0) { Error = "no microphone found"; return; }
             clipDevice = Device;
             clip = Microphone.Start(clipDevice, true, 1, Voice.Rate);
+            Deaf();
             readPos = 0; framed = 0; Error = clip ? "" : "could not open " + clipDevice;
         }
 
@@ -47,6 +48,28 @@ namespace NunMP.Sync
         {
             if (clipDevice != null && Microphone.IsRecording(clipDevice)) Microphone.End(clipDevice);
             clip = null; clipDevice = null;
+        }
+
+        const int Parts = 10; static readonly float[] low = new float[Parts], high = new float[Parts]; static int part, filled; static float nextPart, soft, slow, heardAt, loud, leak = 0.2f;
+        public static void Deaf() { filled = 0; soft = loud = 0; leak = 0.2f; nextPart = 0; Voiced = Howls = false; }
+        public static bool Voiced, Howls; public static float Floor;
+        public static void Listen(float r, float now, float others)
+        {
+            float dt = Mathf.Clamp(now - heardAt, 0, 0.1f); heardAt = now; loud = Mathf.Max(others, loud * Mathf.Exp(-6f * dt));
+            slow = filled == 0 ? r : Mathf.Lerp(slow, r, 0.15f);
+            soft = filled == 0 ? r : Mathf.Lerp(soft, r, 0.4f);
+            if (now >= nextPart || filled == 0) { nextPart = now + 0.5f; part = (part + 1) % Parts; low[part] = high[part] = soft; if (filled < Parts) filled++; }
+            low[part] = Mathf.Min(low[part], soft); high[part] = Mathf.Max(high[part], soft);
+            Floor = float.MaxValue; for (int i = 0; i < filled; i++) Floor = Mathf.Min(Floor, low[(part - i + Parts) % Parts]);
+            float least = float.MaxValue, most = 0; for (int i = 0; i < 4 && i < filled; i++) { int k = (part - i + Parts) % Parts; least = Mathf.Min(least, low[k]); most = Mathf.Max(most, high[k]); }
+            Howls = filled > 4 && most > 0.02f && least > most * 0.6f;
+            float echo = 0;
+            if (loud > 0.01f)
+            {
+                float ratio = slow / loud; leak = Mathf.Lerp(leak, ratio, 1f - Mathf.Exp((ratio < leak ? -2f : Voiced ? -0.05f : -0.3f) * dt));
+                echo = leak * loud * 3.5f;
+            }
+            Voiced = filled > 1 && r > Mathf.Max(Mathf.Clamp(Floor * 3f, 0.002f, 0.02f), echo);
         }
 
         public static byte[] Read(out float level, out int frames, bool talking = false)
@@ -66,10 +89,10 @@ namespace NunMP.Sync
             }
             readPos = pos;
             if (Time.unscaledTime < ToneUntil) for (int i = 0; i < n; i++) { tmp[i] = Mathf.Sin(tonePh) * 0.02f; tonePh += 2 * Mathf.PI * 440 / Voice.Rate; }
-            if (AutoBoost && talking)
+            double raw = 0; for (int i = 0; i < n; i++) raw += tmp[i] * tmp[i];
+            float r = Mathf.Sqrt((float)(raw / n)); Listen(r, Time.unscaledTime, Voice.OthersLoud);
+            if (AutoBoost && (talking || Voiced))
             {
-                double raw = 0; for (int i = 0; i < n; i++) raw += tmp[i] * tmp[i];
-                float r = Mathf.Sqrt((float)(raw / n));
                 if (r > 0.0015f) { speechRms = Mathf.Lerp(speechRms, r, r > speechRms ? 0.25f : 0.03f); AutoGain = Mathf.Clamp(0.12f / speechRms, 1f, 40f); }
             }
             if (enc == null)

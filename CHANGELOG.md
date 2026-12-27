@@ -1,5 +1,21 @@
 # Changes
 
+## 0.9.3
+
+- Fixed: a door a teammate had moved could stay locked for you.
+- The nun chases like in the original again: she sprints, slows down, and gives up after a while. Vents end the chase.
+- She turns to somebody who is clearly closer instead of staying on one player.
+- The chase music and the static stop when the chase stops. Her sounds no longer cut off.
+- One radar, shared. It only shows her while she moves.
+- Quieter footsteps.
+- A life is only lost once everyone is caught. Then you all get up again: two more tries, none on Extreme.
+- The lives counter is right for everybody.
+- No more message when everyone is caught.
+- New **Volume** page: everything, the nun, footsteps, whistles, voices, each player.
+- Pick your character with a preview, like the scenarios.
+- The microphone opens by itself when you speak, not for noise or for your friends in the speakers. *Push to talk* is an option.
+- You hear yourself.
+
 ## 0.9.2
 
 - You see what the others hold in their hands, and see them throw it.

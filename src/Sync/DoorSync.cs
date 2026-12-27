@@ -8,7 +8,7 @@ namespace NunMP.Sync
     public class DoorSync : MonoBehaviour
     {
         class Owned { public float until, lastMove; public Vector3 p; public Quaternion r; }
-        class Follow { public Vector3 p; public Quaternion r; public float until; public bool wasKinematic; }
+        class Follow { public Vector3 p; public Quaternion r; public float until; public bool free; }
         static readonly Dictionary<MoveInteractable, Owned> mine = new Dictionary<MoveInteractable, Owned>();
         static readonly Dictionary<MoveInteractable, Follow> theirs = new Dictionary<MoveInteractable, Follow>();
         float next, nextScan;
@@ -41,7 +41,7 @@ namespace NunMP.Sync
         {
             if (!mine.ContainsKey(m)) mine[m] = new Owned();
             mine[m].until = Time.time + 3f;
-            if (theirs.TryGetValue(m, out var f)) { Release(m, f); theirs.Remove(m); }
+            if (theirs.TryGetValue(m, out var f)) { theirs.Remove(m); Release(m, f.free); }
         }
 
         public static void Remote(MoveInteractable m, Vector3 p, Quaternion r)
@@ -54,16 +54,28 @@ namespace NunMP.Sync
             if (!theirs.TryGetValue(m, out var f))
             {
                 var rb = m.GetComponent<Rigidbody>();
-                theirs[m] = f = new Follow { wasKinematic = rb && rb.isKinematic };
+                theirs[m] = f = new Follow { free = rb && !rb.isKinematic }; touched.Add(m);
                 if (rb) rb.isKinematic = true;
             }
             f.p = p; f.r = r; f.until = Time.time + 1.5f;
         }
 
-        static void Release(MoveInteractable m, Follow f)
+        static readonly HashSet<MoveInteractable> touched = new HashSet<MoveInteractable>();
+        static void Release(MoveInteractable m, bool loose)
         {
-            var rb = m ? m.GetComponent<Rigidbody>() : null;
-            if (rb) rb.isKinematic = f.wasKinematic;
+            var rb = m ? m.GetComponent<Rigidbody>() : null; if (!rb) return;
+            bool free = (loose || m.CanMove) && !Safety.Lost(m); rb.isKinematic = !free; rb.useGravity = free;
+        }
+
+        static float nextThaw; public static int Thawed;
+        static void Thaw()
+        {
+            if (Time.time < nextThaw) return; nextThaw = Time.time + 1f;
+            foreach (var m in touched)
+            {
+                if (!m || !m.CanMove || m.moveLimit || theirs.ContainsKey(m) || Safety.Lost(m)) continue;
+                var rb = m.GetComponent<Rigidbody>(); if (rb && rb.isKinematic) { Release(m, true); Thawed++; }
+            }
         }
 
         static (Quaternion r, Vector3 p)[] first = new (Quaternion, Vector3)[0]; static int turn; static float nextRest;
@@ -117,17 +129,17 @@ namespace NunMP.Sync
 
         void Update()
         {
-            if (!GameFlow.InGame) { mine.Clear(); theirs.Clear(); moved.Clear(); newest.Clear(); told.Clear(); all = null; return; }
+            if (!GameFlow.InGame) { mine.Clear(); theirs.Clear(); touched.Clear(); moved.Clear(); newest.Clear(); told.Clear(); all = null; return; }
             DetectPushes();
             foreach (var kv in theirs.ToList())
             {
                 if (!kv.Key) { theirs.Remove(kv.Key); continue; }
-                var t = kv.Key.transform;
+                var t = kv.Key.transform; var body = kv.Key.GetComponent<Rigidbody>(); if (body && !body.isKinematic) { kv.Value.free = true; body.isKinematic = true; }
                 t.position = Vector3.Lerp(t.position, kv.Value.p, 15f * Time.deltaTime);
                 t.rotation = Quaternion.Slerp(t.rotation, kv.Value.r, 15f * Time.deltaTime);
-                if (Time.time > kv.Value.until) { Release(kv.Key, kv.Value); theirs.Remove(kv.Key); }
+                if (Time.time > kv.Value.until) { theirs.Remove(kv.Key); Release(kv.Key, kv.Value.free); }
             }
-            Rest();
+            Rest(); Thaw();
             if (Time.time < next) return;
             next = Time.time + 0.1f;
             foreach (var kv in mine.ToList())

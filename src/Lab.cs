@@ -46,6 +46,39 @@ namespace NunMP
             }
             F("clip").SetValue(null, was); F("readPos").SetValue(null, at); F("ToneUntil").SetValue(null, until); Sync.DirectMic.Forget(250); return sb.ToString();
         }
+        public static string Ear()
+        {
+            var sb = new StringBuilder(); var rnd = new System.Random(4);
+            float Noise(float level) => level * (0.75f + 0.5f * (float)rnd.NextDouble());
+            void Run(string name, System.Func<float, float> at, System.Func<float, bool> talks, System.Func<float, float> others = null)
+            {
+                Sync.DirectMic.Deaf(); float open = -1; int talk = 0, heard = 0, quiet = 0, wrong = 0, howl = 0; float firstHowl = -1;
+                for (float t = 0; t < 40f; t += 1f / 60f)
+                {
+                    Sync.DirectMic.Listen(at(t), 1000f + t, others == null ? 0 : Mathf.Max(others(Mathf.Floor(t * 4f) / 4f), others(t + 0.15f) > 0 ? 0.08f : 0)); if (Sync.DirectMic.Voiced) open = t + 0.5f; bool on = t < open;
+                    if (Sync.DirectMic.Howls) { howl++; if (firstHowl < 0) firstHowl = t; }
+                    if (t < 2f) continue; if (talks(t)) { talk++; if (on) heard++; } else if (!talks(t - 0.6f)) { quiet++; if (on) wrong++; }
+                }
+                sb.AppendLine($"{name}: speech sent {(talk == 0 ? 0 : 100f * heard / talk):0}%, silence sent {(quiet == 0 ? 0 : 100f * wrong / quiet):0}%, howl seen {(firstHowl < 0 ? "never" : $"after {firstHowl:0.0} s")}");
+            }
+            bool Says(float t) => t % 8f > 3f; float Voice(float t, float loud) => Says(t) ? loud * Mathf.Pow(Mathf.Abs(Mathf.Sin(t * 9f)), 0.7f) * (Mathf.Sin(t * 1.9f) > -0.85f ? 1f : 0.05f) : 0;
+            Run("quiet room, normal voice", t => Noise(0.0006f) + Voice(t, 0.05f), Says);
+            Run("quiet room, soft voice", t => Noise(0.0006f) + Voice(t, 0.012f), Says);
+            Run("loud fan, normal voice", t => Noise(0.006f) + Voice(t, 0.05f), Says);
+            Run("loud fan, nobody talks", t => Noise(0.006f), t => false);
+            Run("nobody talks", t => Noise(0.0006f), t => false);
+            Run("muted microphone", t => 0, t => false);
+            Run("fan switched on after 20 s", t => Noise(t < 20f ? 0.0006f : 0.008f), t => false);
+            Run("howling", t => 0.2f + Noise(0.02f), t => false);
+            Run("talks without a pause", t => Noise(0.0006f) + 0.05f * (0.25f + 0.75f * Mathf.Abs(Mathf.Sin(t * 9f))), t => true);
+            float Friend(float t) => t % 6f > 2f ? 0.12f * (0.3f + 0.7f * Mathf.Abs(Mathf.Sin(t * 7f))) : 0;
+            Run("screaming", t => Noise(0.0006f) + (t > 5f ? 0.12f + Noise(0.03f) : 0), t => t > 5f);
+            foreach (var g in new[] { 0.03f, 0.1f, 0.25f }) Run($"friend out of the speakers x{g}", t => Noise(0.0006f) + g * Friend(t - 0.12f), t => false, Friend);
+            Run("friend out of the speakers, you talk too", t => Noise(0.0006f) + 0.05f * Friend(t - 0.12f) + Voice(t, 0.05f), Says, Friend);
+            Run("friend in headphones, you talk too", t => Noise(0.0006f) + Voice(t, 0.05f), Says, Friend);
+            Run("friend in headphones, you stay quiet", t => Noise(0.0006f), t => false, Friend);
+            Sync.DirectMic.Deaf(); return sb.ToString();
+        }
         public static string Rooms()
         {
             var o = Sync.Voice.Own; if (!o) return "talk first"; var room = HarmonyLib.AccessTools.Method(typeof(Sync.Speaker), "Room"); var mouth = HarmonyLib.AccessTools.Field(typeof(Sync.Speaker), "mouth"); var name = HarmonyLib.AccessTools.Field(typeof(Sync.Speaker), "room");

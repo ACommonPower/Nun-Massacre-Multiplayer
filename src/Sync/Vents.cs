@@ -24,6 +24,15 @@ namespace NunMP.Sync
         public static bool LetsBe(byte slot) => Resting && Inside(slot);
         public static bool LetsBe(Vector3 noise) => Resting && Around(noise, 2.5f);
 
+        static float stuck;
+        static void Reached(int step, Vector3 her, bool still, float dt)
+        {
+            if (!(step >= 28 && step <= 34 || step == 37) || !Inside(Targets.Current)) { stuck = 0; return; }
+            stuck = still ? stuck + dt : 0; float far = Targets.Gap(Targets.Current);
+            if (far > 3.5f && !(stuck > 1f && far < Near)) return;
+            stuck = 0; until = Mathf.Max(until, Time.time + 15f); Times++; Targets.GiveUp("can't get into the vent");
+        }
+
         public static void Tick()
         {
             float dt = Time.time - last; last = Time.time; if (dt > 0.5f) dt = 0;
@@ -31,11 +40,12 @@ namespace NunMP.Sync
             if (Rules.NoSafe || Crawl.Active || step < 0 || step >= 92) { stood = 0; return; }
             var her = NunSync.Killer.transform.position;
             bool still = Vector3.Distance(her, anchor) < 1.2f; if (!still) anchor = her;
+            Reached(step, her, still, dt);
             if (step >= 57 && step <= 61 || still && step != 56 && Around(her, Near)) stood += dt;
             else if (step != 56) stood = Mathf.Max(0, stood - dt);
             if (stood < Stay) return;
             stood = 0; until = Time.time + Rest; Times++;
-            Ears.Drop(); NunSync.Fsm.SendEvent("StopChase"); Pace.GoAway("leaves the vent");
+            Ears.Drop(); Pace.GoAway("leaves the vent");
         }
     }
 }

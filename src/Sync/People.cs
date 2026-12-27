@@ -55,6 +55,21 @@ namespace NunMP.Sync
             root.AddComponent<Animator>().avatar = b.avatar;
             return root;
         }
+        public static GameObject Figure(string who, SkinnedMeshRenderer like, Renderer[] near)
+        {
+            var b = Load(who); if (b == null) return null;
+            var root = new GameObject("NunMP figure " + who); root.SetActive(false); var t = Skeleton(b, root.transform); Stretch(b, t);
+            void Turn(string bone, Vector3 axis, float by) { int i = System.Array.IndexOf(b.bones, bone); if (i >= 0) t[i].Rotate(axis, by, Space.World); }
+            Turn("upperarm_l", Vector3.forward, 74f); Turn("upperarm_r", Vector3.forward, -74f); Turn("lowerarm_l", Vector3.right, -14f); Turn("lowerarm_r", Vector3.right, -14f);
+            var clear = near.Select(r => r ? r.sharedMaterial : null).FirstOrDefault(x => x && x.shader.name.StartsWith("psx/trasparent"))?.shader ?? Shader.Find("psx/trasparent/vertexlit color");
+            foreach (var p in b.parts)
+            {
+                var go = new GameObject(p.name); go.transform.SetParent(root.transform, false);
+                var r = go.AddComponent<SkinnedMeshRenderer>(); r.sharedMesh = p.mesh; r.bones = t; r.rootBone = t[System.Array.IndexOf(b.bones, "pelvis")]; r.updateWhenOffscreen = true;
+                var m = new Material(like.sharedMaterial); if (p.cut && clear) m.shader = clear; m.mainTexture = p.tex; if (m.HasProperty("_Color")) m.color = Color.white; r.sharedMaterial = m;
+            }
+            return root;
+        }
         static SkeletonBone Bone(Transform t) => new SkeletonBone { name = t.name, position = t.localPosition, rotation = t.localRotation, scale = Vector3.one };
         static Vector3 Local(Body b, int i) => b.parent[i] < 0 ? b.at[i] : b.at[i] - b.at[b.parent[i]];
         static Transform[] Skeleton(Body b, Transform root)

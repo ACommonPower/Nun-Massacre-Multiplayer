@@ -41,6 +41,7 @@ namespace NunMP.Sync
         {
             var go = new GameObject("NunMP whistle"); var a = go.AddComponent<AudioSource>(); a.clip = Tunes()[which % Tunes().Length]; a.pitch = 0.94f + slot % 8 * 0.02f; a.dopplerLevel = 0; a.outputAudioMixerGroup = Speaker.Mixer;
             if (p) { a.spatialBlend = 1; a.rolloffMode = AudioRolloffMode.Logarithmic; a.minDistance = 3f; a.maxDistance = 60f; var c = go.AddComponent<Carried>(); c.P = p; c.Lp = go.AddComponent<AudioLowPassFilter>(); c.Now(); } else { a.spatialBlend = 0; a.volume = 0.45f; }
+            a.volume = Mathf.Clamp01(a.volume * Volumes.Whistles);
             a.Play(); Destroy(go, a.clip.length / a.pitch + 0.2f);
         }
 

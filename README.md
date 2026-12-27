@@ -43,7 +43,7 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 
 | Key | |
 |---|---|
-| **V** | talk (nearby players hear you, and so can she) |
+| **V** | talk, only with *Push to talk* switched on. Otherwise just speak: nearby players hear you, and so can she |
 | **2** | whistle (your friends hear where you are, and so can she) |
 | **Left mouse button**, held | help a friend who is down |
 | **Space**, held | give up when you are down |
@@ -56,10 +56,11 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 **Together**
 - Doors, locks, puzzles, items, lights and endings are shared. When one of you reaches an ending, everybody gets it.
 - Two of you fit under one bed. If she flips it, the one she isn't after gets out.
-- Walls, floors and closed doors muffle voices, steps and the sounds of the house. You hear a friend through the doorway, not through the wall. Big rooms echo, your own voice too.
+- Walls, floors and closed doors muffle voices, steps and the sounds of the house. You hear a friend through the doorway, not through the wall. Big rooms echo. You hear yourself too.
 - One lighter per player, right where the game's own lighter is.
-- Beaten down, you can crawl, and a friend can help you up. If nobody comes it costs a life.
-- Barbed wire and the acid vent cost one life and only hit the player who fell in.
+- Beaten down, you can crawl, and a friend can help you up. If nobody comes you are out and watch the others.
+- A life is only lost once everyone is caught. Then you all start again: two more tries, none on Extreme.
+- Barbed wire and the acid vent only hit the player who fell in.
 - Someone leaves: their items stay where they were. The host leaves: the player who joined first takes over.
 - You see what your friends are holding, and see them throw it.
 - Twelve characters. Names and characters are never used twice.
@@ -68,10 +69,10 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 **The nun**
 - Her sight, speeds and damage are the game's own, per difficulty.
 - She hears about as much as in the game, but walls and doors now matter. The host can switch that off.
-- She goes after one person at a time and rarely gives up.
+- She goes after one person at a time, turns to somebody closer, and gives up when she is out of breath.
 - She walks to where a sound came from and searches there.
 - If she has kept a group stuck for long, she goes somewhere else for a while.
-- She doesn't camp at vents: after 5 seconds she leaves for a while.
+- She can't follow you into a vent: the chase ends there.
 - After she got somebody the others have a short break: long on Easy, none on Extreme.
 
 **Extra options** (hidden until the host opens them)

@@ -11,7 +11,7 @@ Unofficial co-op mod for **Nun Massacre (Definitive Edition)** by Puppet Combo. 
 ## Install
 
 You need Nun Massacre Definitive Edition (8 June 2022, from [itch.io](https://puppetcombo.itch.io/nun-massacre)).
-Everybody needs the same version of the game and of the mod.
+Everybody needs the same version of the game and of the mod. Mac: macOS 10.13 or newer.
 
 | Mac | Windows |
 |---|---|

@@ -39,7 +39,7 @@ static NSString *const Name = @"Nun Massacre Multiplayer";
 {
     CGFloat W = 640; NSRect r = NSMakeRect(0, 0, W, 272 + 170);
     self.window = [[NSWindow alloc] initWithContentRect:r styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];
-    self.window.title = Name; self.window.backgroundColor = NSColor.blackColor; self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]; self.window.releasedWhenClosed = NO;
+    self.window.title = Name; self.window.backgroundColor = NSColor.blackColor; if (@available(macOS 10.14, *)) self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]; self.window.releasedWhenClosed = NO;
     NSImageView *v = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 170, W, 272)]; v.image = [[NSImage alloc] initWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"banner" ofType:@"png"]]; v.imageScaling = NSImageScaleAxesIndependently; [self.window.contentView addSubview:v];
     self.say = [NSTextField wrappingLabelWithString:@""]; self.say.frame = NSMakeRect(28, 80, W - 56, 82); self.say.font = [NSFont fontWithName:@"Menlo" size:13]; self.say.textColor = NSColor.whiteColor; self.say.selectable = NO; [self.window.contentView addSubview:self.say];
     self.go = [self key:@"INSTALL" x:28 w:184 do:@selector(install)]; self.other = [self key:@"OTHER GAME" x:228 w:184 do:@selector(pick)]; self.take = [self key:@"REMOVE" x:428 w:184 do:@selector(removeIt)];

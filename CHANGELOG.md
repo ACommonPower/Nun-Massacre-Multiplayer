@@ -3,6 +3,7 @@
 ## 0.9.5
 
 - New character: Hynkel.
+- Mac: made for macOS 10.13 and newer.
 
 ## 0.9.4
 

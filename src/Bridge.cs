@@ -259,7 +259,6 @@ namespace NunMP
                         var rt = new RenderTexture(W, H, 24); fc.targetTexture = rt; fc.Render(); RenderSettings.ambientLight = amb; RenderSettings.fog = fog; var was = RenderTexture.active; RenderTexture.active = rt; var o2 = new Texture2D(W, H, TextureFormat.RGB24, false); o2.ReadPixels(new Rect(0, 0, W, H), 0, 0); RenderTexture.active = was;
                         File.WriteAllBytes(fa[0], o2.EncodeToPNG()); Destroy(rig); rt.Release(); return who.Hand.Debug;
                     }
-                case "ventin": GrannyClone.MessagesGranny.VentEnterExitEvent?.Invoke(arg == "on"); return "vent " + arg;
                 case "vents": return Sync.Vents.Debug;
                 case "grip": return string.Join("\n", Sync.PlayerSync.Puppets.Select(x => x.Key + ": " + x.Value.Hand.Debug)) + $"\nroom={Sync.Items.Space} throws={Sync.Grip.Throws}";
                 case "room": Sync.Rules.Space = byte.Parse(arg); if (Net.Session.IsHost) Net.Session.SendRoster(); return "room " + arg;
@@ -379,6 +378,8 @@ namespace NunMP
                 case "wallrot": { var w10 = Resources.FindObjectsOfTypeAll<NodeCanvas.Framework.GraphOwner>().FirstOrDefault(o => o.gameObject.scene.IsValid() && Plugin.Path_(o.transform) == arg)?.blackboard?.GetVariable("Fake Wall")?.value as Transform; return w10 ? $"{w10.eulerAngles.y:0}" : "none"; }
                 case "show": { var i11 = Resources.FindObjectsOfTypeAll<GrannyClone.ItemInteractable>().Where(i => i.gameObject.scene.IsValid() && i.name == arg).OrderBy(i => Plugin.Path_(i.transform).StartsWith("Scripted") ? 0 : 1).First(); for (var u11 = i11.transform; u11; u11 = u11.parent) u11.gameObject.SetActive(true); return Plugin.Path_(i11.transform); }
                 case "god": Sync.Down.God = arg == "on"; return "god " + arg;
+                case "legs": { var lg = Sync.NunSync.Killer.GetComponent<UnityEngine.AI.NavMeshAgent>(); var lb = Sync.NunSync.Killer.GetComponent<NodeCanvas.Framework.Blackboard>(); var lt = lb.GetVariable<Transform>("Target")?.value; var la = Sync.NunSync.Anim; object lv(string n) => lb.variables.TryGetValue(n, out var x) ? x.value : "?"; return $"at={lg.transform.position:F1} v={lg.velocity.magnitude:0.0}/{lg.speed:0.0} want={lg.desiredVelocity.magnitude:0.0} stop={lg.isStopped} path={lg.hasPath}/{lg.pathStatus} left={lg.remainingDistance:0.0} to={lg.destination:F1} mark={(lt ? lt.position.ToString("F1") : "-")} root={la.applyRootMotion} attack={la.GetBool("Attack")} clip={(la.GetCurrentAnimatorClipInfo(0).Length > 0 ? la.GetCurrentAnimatorClipInfo(0)[0].clip.name : "-")} canAttack={lv("CanAttack")} ignore={lv("IgnoreSight")} {Sync.Vents.Debug}"; }
+                case "autopick": Sync.Rules.AutoPick = arg == "on"; if (Net.Session.IsHost) Net.Session.SendRoster(); return "locks pick themselves: " + arg;
                 case "hands": if (arg == "out") Sync.Hands.LeaveAll(); return Sync.Hands.Debug;
                 case "hold": Sync.HandFixes.TestHold = arg == "on"; return arg;
                 case "at": { var si8 = Resources.FindObjectsOfTypeAll<StateInteractable>().FirstOrDefault(x => x.gameObject.scene.IsValid() && Plugin.Path_(x.transform).EndsWith(arg)); return si8 ? $"on={si8.gameObject.activeInHierarchy} now={typeof(StateInteractable).GetField("stateIndexCurrent", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(si8)}" : "none"; }
@@ -671,6 +672,7 @@ namespace NunMP
                 case "doorrace": { var dm = Sync.WorldSync.Doors[int.Parse(arg)]; Sync.DoorSync.Remote(dm, dm.transform.position, dm.transform.rotation); dm.CanMove = true; return $"moved by a teammate, then unlocked: kin={dm.GetComponent<Rigidbody>().isKinematic}"; }
                 case "rects": return string.Join("\n", Resources.FindObjectsOfTypeAll<RectTransform>().Where(x => x.gameObject.activeInHierarchy && Plugin.Path_(x).Contains(arg)).Take(14).Select(x => { var c = new Vector3[4]; x.GetWorldCorners(c); var cv = x.GetComponentInParent<Canvas>().transform; var tx = x.GetComponent<Text>(); return $"{Plugin.Path_(x)} x {cv.InverseTransformPoint(c[0]).x:0}..{cv.InverseTransformPoint(c[2]).x:0} anch {x.anchorMin.x:0.00}-{x.anchorMax.x:0.00} pos {x.anchoredPosition.x:0} size {x.sizeDelta.x:0} pivot {x.pivot.x} scale {x.localScale.x} {(tx ? $"text='{tx.text}' {tx.alignment} {tx.preferredWidth:0}" : "")}"; }));
                 case "ownvol": Sync.Volumes.Own = float.Parse(arg); return "own " + Sync.Volumes.Own;
+                case "dots": return $"nun={RadarDot()} friends={Sync.RadarFriends.Debug}";
                 case "stage": return UI.Stage.Debug;
                 case "voice": return $"sent={Sync.Voice.SentBytes}B/{Sync.Voice.SentTo}pk tx={Sync.Voice.Transmitting} level={Sync.Voice.MyLevel:0.00} ptt={Sync.Voice.PushToTalk} | {Sync.Voice.Debug}";
                 case "audio":

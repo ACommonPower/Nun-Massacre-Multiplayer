@@ -57,7 +57,7 @@ namespace NunMP.Sync
             float best = -1; byte who = 0;
             foreach (var s in PlayerSync.Puppets.Keys.Append(Targets.LocalSlot).Where(Targets.CanBeHunted).ToList())
             {
-                if (only >= 0 && s != only) continue;
+                if (only >= 0 && s != only || Vents.LetsBe(s)) continue;
                 Where(s, out var p); if (Vector3.Distance(p, her) > 60f || !Pace.SheCan(her, p)) continue;
                 float alone = 20f; foreach (var o in PlayerSync.Puppets.Keys.Append(Targets.LocalSlot)) if (o != s && Where(o, out var q)) alone = Mathf.Min(alone, Vector3.Distance(p, q));
                 float v = alone + Random.Range(0f, 12f); if (v > best) { best = v; who = s; }

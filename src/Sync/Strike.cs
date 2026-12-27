@@ -30,7 +30,7 @@ namespace NunMP.Sync
                 foreach (var p in PlayerSync.Puppets.Values)
                 {
                     if (!p || p.Dummy == null || !p.Dummy.Body) continue;
-                    p.Dummy.Body.enabled = p.Dummy.Eligible && (p.Flags & (PlayerFlags.Hiding | PlayerFlags.InVent)) == 0;
+                    p.Dummy.Body.enabled = p.Dummy.Eligible && (p.Flags & PlayerFlags.Hiding) == 0 && ((p.Flags & PlayerFlags.InVent) == 0 || Vents.SheIsIn);
                     if (redo && me.characterController && p.Dummy.Body.enabled) { Physics.IgnoreCollision(p.Dummy.Body, me.characterController); foreach (var o in PlayerSync.Puppets.Values) if (o && o != p && o.Dummy != null && o.Dummy.Body && o.Dummy.Body.enabled) Physics.IgnoreCollision(p.Dummy.Body, o.Dummy.Body); }
                 }
             }

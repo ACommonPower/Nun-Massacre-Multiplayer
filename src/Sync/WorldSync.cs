@@ -291,7 +291,7 @@ namespace NunMP.Sync
                     if (!Session.IsHost) Send(WEv.KillerEvent, w => w.Write(eventData.name));
                     return;
                 }
-                if (!Settled || TaskDepth > 0 || HookDepth > 0 || LocalOnly.IsMatch(PathOf(go.transform))) return;
+                if (!Settled && !Hands.IsMine(go) || TaskDepth > 0 || HookDepth > 0 || LocalOnly.IsMatch(PathOf(go.transform))) return;
                 var id = Id(__instance.agent as GraphOwner ?? go.GetComponent<GraphOwner>());
                 if (id == null) return;
                 Plugin.Log.LogInfo($"send fsm event {eventData.name} -> {id}"); Hands.Said(go, eventData.name);

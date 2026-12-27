@@ -9,7 +9,7 @@ namespace NunMP.Sync
     public static class People
     {
         class Part { public string name; public bool cut; public Mesh mesh; public Texture2D tex; }
-        class Body { public string[] bones; public int[] parent; public Vector3[] at; public List<Part> parts = new List<Part>(); public Avatar avatar; }
+        class Body { public string[] bones; public int[] parent; public Vector3[] at; public List<Part> parts = new List<Part>(); public Avatar avatar; public float lips; }
         static readonly Dictionary<string, Body> ready = new Dictionary<string, Body>();
         static readonly Dictionary<Texture, Material> mats = new Dictionary<Texture, Material>();
 
@@ -26,6 +26,7 @@ namespace NunMP.Sync
                 for (int i = 1; i <= 3; i++) yield return ($"{side.Item1} {f.Item1} {(i == 1 ? "Proximal" : i == 2 ? "Intermediate" : "Distal")}", $"{f.Item2}_0{i}{side.Item2}");
         }
 
+        public static float Lips(string who) => Load(who)?.lips ?? 0.12f;
         public static GameObject Create(string who, Transform killer)
         {
             var like = killer.Find("Model/Hillbilly2")?.GetComponentInChildren<SkinnedMeshRenderer>(true); if (!like) return null;
@@ -116,6 +117,7 @@ namespace NunMP.Sync
                         v[i] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); no[i] = new Vector3(r.ReadSByte(), r.ReadSByte(), r.ReadSByte()).normalized; uv[i] = new Vector2(r.ReadUInt16() / 65535f, r.ReadUInt16() / 65535f);
                         w[i] = new BoneWeight { boneIndex0 = r.ReadByte(), boneIndex1 = r.ReadByte(), boneIndex2 = r.ReadByte(), boneIndex3 = r.ReadByte() }; float a = r.ReadByte(), c = r.ReadByte(), d = r.ReadByte(), e = r.ReadByte(), sum = a + c + d + e; w[i].weight0 = a / sum; w[i].weight1 = c / sum; w[i].weight2 = d / sum; w[i].weight3 = e / sum;
                     }
+                    if (p.name == "skin" || p.name == "sack") foreach (var x in v) { var d = x - b.at[System.Array.IndexOf(b.bones, "head")]; if (Mathf.Abs(d.x) < 0.022f && d.y > -0.05f && d.y < -0.02f) b.lips = Mathf.Max(b.lips, d.z); }
                     var tri = new int[ts * 3]; for (int i = 0; i < tri.Length; i++) tri[i] = r.ReadUInt16();
                     if (p.cut) tri = tri.Concat(Enumerable.Range(0, ts).SelectMany(i => new[] { tri[i * 3], tri[i * 3 + 2], tri[i * 3 + 1] })).ToArray();
                     p.mesh = new Mesh { name = who + " " + p.name, vertices = v, normals = no, uv = uv, triangles = tri, boneWeights = w, bindposes = binds, hideFlags = HideFlags.DontUnloadUnusedAsset }; p.mesh.RecalculateBounds();

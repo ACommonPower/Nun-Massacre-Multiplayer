@@ -14,13 +14,13 @@ namespace NunMP.Sync
         const byte FlagDead = 1, FlagRawPcm = 2, FlagOpus = 8;
 
         public static bool PushToTalk = PlayerPrefs.GetInt("nunmp_ptt2", 0) == 1;
+        public const float Usual = 2f / 3f;
         public static float Volume = PlayerPrefs.GetFloat("nunmp_voicevol", 1f);
         public static KeyCode Key = KeyCode.V;
         public static bool Transmitting;
         public static float MyLevel;
         static readonly Dictionary<byte, Speaker> speakers = new Dictionary<byte, Speaker>();
         static Speaker own; public static Speaker Own => own;
-        public static bool OwnEcho = PlayerPrefs.GetInt("nunmp_ownecho", 1) == 1;
         public static bool TestPTT;
         public static bool MicTest;
         public static EVoiceResult LastResult = EVoiceResult.k_EVoiceResultNotInitialized;
@@ -32,7 +32,7 @@ namespace NunMP.Sync
         static readonly Queue<(byte[] data, int frames)> preroll = new Queue<(byte[], int)>(); static int prerollFrames;
         static float toneUntil;
 
-        public static void SaveSettings() { PlayerPrefs.SetInt("nunmp_ptt2", PushToTalk ? 1 : 0); PlayerPrefs.SetFloat("nunmp_voicevol", Volume); PlayerPrefs.SetInt("nunmp_ownecho", OwnEcho ? 1 : 0); }
+        public static void SaveSettings() { PlayerPrefs.SetInt("nunmp_ptt2", PushToTalk ? 1 : 0); PlayerPrefs.SetFloat("nunmp_voicevol", Volume); }
 
         public static void Init()
         {
@@ -189,10 +189,10 @@ namespace NunMP.Sync
         }
 
         static float quietUntil; public static bool OwnQuiet => Time.unscaledTime < quietUntil;
-        public static float OthersLoud { get { float most = 0; foreach (var s in speakers.Values) if (s && s.Talking) most = Mathf.Max(most, s.OutLevel, 0.08f); return most; } }
+        public static float OthersLoud { get { float most = 0; foreach (var s in speakers.Values) if (s && s.Talking) most = Mathf.Max(most, s.OutLevel, 0.08f * Usual); return most; } }
         static void HearMyself(byte[] pcm, int bytes)
         {
-            if (!OwnEcho && Volumes.Own <= 0 || !PlayerSync.Local && !NunMode.IAmNun && !MicTest) return;
+            if (!MicTest && (Volumes.Own <= 0 || !PlayerSync.Local && !NunMode.IAmNun)) return;
             if (!own) own = Speaker.Create(Session.MySlot, true);
             own.Feed(pcm, bytes);
         }
@@ -217,16 +217,8 @@ namespace NunMP.Sync
         {
             if (!GameFlow.InGame || UI.LobbyMenu.Open || Event.current.type != EventType.Repaint) return;
             float x = UI.Hud.W - 30, y = UI.Hud.H - 34;
-            if (Transmitting) UI.Hud.Text((LivesSync.Spectating ? "MIC (only the dead hear you) " : "MIC ") + UI.Hud.Meter(MyLevel * 4, 6), x, y, TextAnchor.UpperRight, 14);
+            if (Transmitting) UI.Hud.Text((LivesSync.Spectating ? "MIC (only the dead hear you) " : "MIC ") + UI.Hud.Meter(MyLevel * 4, 6), x, y + 2, TextAnchor.UpperRight, 12);
             else if (KeyHeldSince >= 0 && Time.unscaledTime - KeyHeldSince > 0.7f) UI.Hud.Text("NO SOUND FROM THE MICROPHONE", x, y, TextAnchor.UpperRight, 14);
-            var cam = Camera.main;
-            if (!cam) return;
-            foreach (var s in speakers.Values)
-                if (s && s.Talking && !s.Dead)
-                {
-                    var sp = cam.WorldToScreenPoint(s.Mouth + Vector3.up * 0.5f);
-                    if (sp.z > 0 && sp.z < 40) UI.Hud.Text("))", sp.x * UI.Hud.PerPixel, (Screen.height - sp.y) * UI.Hud.PerPixel, TextAnchor.MiddleCenter, 16);
-                }
         }
 
         public static string ShortStats => speakers.Count == 0 ? "nobody has talked yet" : string.Join("  ", speakers.Where(kv => kv.Value).Select(kv => $"{(Session.Peers.TryGetValue(kv.Key, out var p) ? p.Name : "#" + kv.Key)}: {kv.Value.Packets} pk, {kv.Value.Underruns} gaps, {kv.Value.Dropped * 1000 / Rate} ms dropped"));
@@ -294,12 +286,12 @@ namespace NunMP.Sync
         {
             float rms = Voice.Rms(pcm, bytes);
             if (rms > 0.002f && !IsOwn) agc = Mathf.Lerp(agc, Mathf.Clamp(0.12f / rms, 1f, 8f), 0.3f);
-            float g = IsOwn ? 1f : agc * Voice.Volume * Volumes.Of(Slot); int ahead = Voice.Rate / (IsOwn ? 14 : 5);
+            float g = IsOwn ? 1f : agc * Voice.Volume * Volumes.Of(Slot), top = IsOwn ? 1.3f : 1.3f * Voice.Usual; int ahead = Voice.Rate / (IsOwn ? 14 : 5);
             lock (gate)
             {
                 for (int i = 0; i + 1 < bytes; i += 2)
                 {
-                    { float v = (short)(pcm[i] | (pcm[i + 1] << 8)) / 32768f * g; ring[wr] = v / (1f + Mathf.Abs(v) * 0.3f) * 1.3f; }
+                    { float v = (short)(pcm[i] | (pcm[i + 1] << 8)) / 32768f * g; ring[wr] = v / (1f + Mathf.Abs(v) * 0.3f) * top; }
                     wr = (wr + 1) % ring.Length;
                     if (buffered < ring.Length) buffered++; else rd = (rd + 1) % ring.Length;
                 }
@@ -375,10 +367,10 @@ namespace NunMP.Sync
             if (IsOwn)
             {
                 if (Camera.main) { transform.position = mouth = Camera.main.transform.position; }
-                float hall = Voice.OwnEcho && !LivesSync.Spectating && !NunMode.IAmNun && !Voice.OwnQuiet ? back : 0, near = Voice.OwnQuiet ? 0 : Volumes.Own * 0.6f;
+                if (Time.unscaledTime >= nextEnv) { nextEnv = Time.unscaledTime + 0.3f; Room(null); }
+                float hall = Voice.OwnQuiet || Voice.MicTest || LivesSync.Spectating ? 0 : back * Volumes.Own, near = Voice.MicTest && !Voice.OwnQuiet ? 0.4f * Voice.Usual : 0;
                 wet = Mathf.MoveTowards(wet, hall, Time.unscaledDeltaTime); dry = Mathf.MoveTowards(dry, near, Time.unscaledDeltaTime * 2f); float most = Mathf.Max(wet, dry);
                 src.volume = most; rev.room = Part(wet, most); rev.dryLevel = Part(dry, most);
-                if (Time.unscaledTime >= nextEnv) { nextEnv = Time.unscaledTime + 0.3f; Room(null); }
                 return;
             }
             src.volume = 1f;
@@ -409,21 +401,33 @@ namespace NunMP.Sync
 
         void Room(Puppet p)
         {
-            var at = mouth;
-            if (p && (p.Flags & PlayerFlags.InVent) != 0 || IsOwn && PlayerSync.InVent) { Set(AudioReverbPreset.SewerPipe, "vent"); return; }
-            bool roof = Physics.Raycast(at, Vector3.up, 25f, EnvMask, QueryTriggerInteraction.Ignore);
-            if (!roof) { Set(AudioReverbPreset.Plain, "outside"); return; }
-            var d = new List<float>();
+            var name = RoomAt(mouth, p ? (p.Flags & PlayerFlags.InVent) != 0 : IsOwn && PlayerSync.InVent); Set(Sounds(name), name);
+        }
+
+        public static string RoomAt(Vector3 at, bool vent)
+        {
+            if (vent) return "vent";
+            if (!Physics.Raycast(at, Vector3.up, 25f, EnvMask, QueryTriggerInteraction.Ignore)) return "outside";
+            float sum = 0, min = 99, max = 0;
             for (int i = 0; i < 8; i++)
             {
-                var dir = Quaternion.Euler(0, i * 45, 0) * Vector3.forward;
-                d.Add(Physics.Raycast(at, dir, out var h, 25f, EnvMask, QueryTriggerInteraction.Ignore) ? h.distance : 25f);
+                float d = Physics.Raycast(at, Quaternion.Euler(0, i * 45, 0) * Vector3.forward, out var h, 25f, EnvMask, QueryTriggerInteraction.Ignore) ? h.distance : 25f;
+                sum += d; min = Mathf.Min(min, d); max = Mathf.Max(max, d);
             }
-            float avg = d.Average(), min = d.Min(), max = d.Max();
-            if (min < 1.6f && max > 7f) Set(AudioReverbPreset.StoneCorridor, "corridor");
-            else if (avg < 2.5f) Set(AudioReverbPreset.Bathroom, "small room");
-            else if (avg < 6f) Set(AudioReverbPreset.Stoneroom, "room");
-            else Set(AudioReverbPreset.Auditorium, "hall");
+            return min < 1.6f && max > 7f ? "corridor" : sum < 20f ? "small room" : sum < 48f ? "room" : "hall";
+        }
+
+        public static AudioReverbPreset Sounds(string room)
+        {
+            switch (room)
+            {
+                case "vent": return AudioReverbPreset.SewerPipe;
+                case "outside": return AudioReverbPreset.Plain;
+                case "corridor": return AudioReverbPreset.StoneCorridor;
+                case "small room": return AudioReverbPreset.Bathroom;
+                case "room": return AudioReverbPreset.Stoneroom;
+                default: return AudioReverbPreset.Auditorium;
+            }
         }
 
         void Set(AudioReverbPreset preset, string name)
@@ -438,10 +442,11 @@ namespace NunMP.Sync
             rev.reverbPreset = AudioReverbPreset.User; rev.diffusion = 100; rev.density = 100;
             switch (name)
             {
-                case "hall": back = 0.2f; Tail(4.3f, 0.59f, -476, -789, 0.02f, -289, 0.03f); break;
-                case "corridor": back = 0.1f; Tail(2.7f, 0.79f, -237, -1214, 0.013f, 395, 0.02f); break;
-                case "vent": back = 0.07f; Tail(2.8f, 0.14f, -1000, 429, 0.014f, 1023, 0.021f); break;
-                case "room": back = 0.05f; Tail(2.3f, 0.64f, -300, -711, 0.012f, 83, 0.017f); break;
+                case "hall": back = 0.34f; Tail(4.3f, 0.59f, -476, -789, 0.02f, -289, 0.03f); break;
+                case "corridor": back = 0.28f; Tail(2.7f, 0.79f, -237, -1214, 0.013f, 395, 0.02f); break;
+                case "vent": back = 0.22f; Tail(2.8f, 0.14f, -1000, 429, 0.014f, 1023, 0.021f); break;
+                case "room": back = 0.22f; Tail(2.3f, 0.64f, -300, -711, 0.012f, 83, 0.017f); break;
+                case "small room": back = 0.15f; Tail(0.9f, 0.6f, -1000, -500, 0.007f, 200, 0.011f); break;
                 default: back = 0; break;
             }
         }

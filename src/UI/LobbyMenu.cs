@@ -497,7 +497,7 @@ namespace NunMP.UI
             Slide("The nun", Volumes.Nun, 0, 1, v => Volumes.Nun = v);
             Slide("Footsteps", Volumes.Steps, 0, 2, v => Volumes.Save("steps", Volumes.Steps = v));
             Slide("Whistles", Volumes.Whistles, 0, 2, v => Volumes.Save("whistles", Volumes.Whistles = v));
-            Slide("Your own voice", Volumes.Own, 0, 1, v => Volumes.Save("own", Volumes.Own = v));
+            Slide("Your own echo", Volumes.Own, 0, 1, v => Volumes.Save("echo", Volumes.Own = v));
             Slide("All voices", Voice.Volume, 0, 3, v => { Voice.Volume = v; Voice.SaveSettings(); });
             if (Session.Active) foreach (var p in Session.Peers.Values.Where(p => p.Slot != Session.MySlot).OrderBy(p => p.Slot)) { var who = p.Who; Slide("Voice: " + Short(p.Name, 18), Volumes.Of(who), 0, 2, v => Volumes.Set(who, v)); }
             Gap(8); Item("Back", Back);
@@ -553,6 +553,7 @@ namespace NunMP.UI
             Tick("A voice helps when you're lost", Rules.Hints, () => Do(() => Rules.Hints = !Rules.Hints), e);
             Tick("Friends can help you up", Rules.Revive, () => Do(() => Rules.Revive = !Rules.Revive), e);
             Item("Inventory space", () => Do(() => Rules.Space = Spaces[(Array.IndexOf(Spaces, Rules.Space) + 1) % Spaces.Length]), Rules.Space == 0 ? "Original" : Rules.Space + " items", e);
+            Tick("Locks pick themselves", Rules.AutoPick, () => Do(() => Rules.AutoPick = !Rules.AutoPick), e);
             Item("Lives", () => Do(() => Rules.Lives = (Rules.Lives + 1) % 10), Rules.Lives == 0 ? "Original" : Rules.Lives.ToString(), e);
             Item("Lives belong to", () => Do(() => Rules.Mode = Rules.Mode == Rules.LivesMode.Shared ? Rules.LivesMode.PerPlayer : Rules.LivesMode.Shared), Rules.Mode == Rules.LivesMode.Shared ? "The whole team" : "Each player", e);
             if (Rules.Mode == Rules.LivesMode.PerPlayer) Item("Out of lives", () => Do(() => Rules.Out = Rules.Out == Rules.OutMode.Spectate ? Rules.OutMode.GameOverAll : Rules.OutMode.Spectate), Rules.Out == Rules.OutMode.Spectate ? "Watch the others" : "Game over for all", e);
@@ -599,7 +600,6 @@ namespace NunMP.UI
             Title("- VOICE AND SOUND -"); Gap(8);
             Tick("Push to talk (hold V)", Voice.PushToTalk, () => { Voice.PushToTalk = !Voice.PushToTalk; Voice.SaveSettings(); });
             Item("Volume", () => OpenPage(Page.Volume));
-            Tick("Rooms echo your own voice", Voice.OwnEcho, () => { Voice.OwnEcho = !Voice.OwnEcho; Voice.SaveSettings(); });
             Item("Microphone", () =>
             {
                 if (!DirectMic.InUse) { DirectMic.UseDirect = true; DirectMic.DeviceIndex = 0; }

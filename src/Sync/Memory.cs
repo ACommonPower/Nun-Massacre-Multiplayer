@@ -69,7 +69,7 @@ namespace NunMP.Sync
             foreach (var s in seen.OrderBy(s => Time.time - s.Value.t + Vector3.Distance(her, s.Value.at) * 0.5f + (s.Value.heard ? 10f : 0)).ToList())
             {
                 seen.Remove(s.Key);
-                var to = s.Value.at; var dir = s.Value.going; dir.y = 0;
+                var to = s.Value.at; var dir = s.Value.going; dir.y = 0; if (Vents.LetsBe(to)) continue;
                 if (dir.magnitude > 0.5f && Ahead > 0 && NavMesh.SamplePosition(to, out var a, 1.5f, 1)) { NavMesh.Raycast(a.position, a.position + dir.normalized * Ahead, out var wall, 1); if (wall.position.x < 1e6f) to = wall.position; }
                 if (!NavMesh.SamplePosition(to, out var hit, 2f, 1) || !Pace.SheCan(her, hit.position)) continue;
                 spot = hit.position; asked = false;

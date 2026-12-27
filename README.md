@@ -56,13 +56,13 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 **Together**
 - Doors, locks, puzzles, items, lights and endings are shared. When one of you reaches an ending, everybody gets it.
 - Two of you fit under one bed. If she flips it, the one she isn't after gets out.
-- Walls, floors and closed doors muffle voices, steps and the sounds of the house. You hear a friend through the doorway, not through the wall. Big rooms echo. You hear yourself too.
+- Walls, floors and closed doors muffle voices, steps and the sounds of the house. You hear a friend through the doorway, not through the wall. Rooms echo. You hear yourself only as that echo.
 - One lighter per player, right where the game's own lighter is.
 - Beaten down, you can crawl, and a friend can help you up. If nobody comes you are out and watch the others.
 - A life is only lost once everyone is caught. Then you all start again: two more tries, none on Extreme.
 - Barbed wire and the acid vent only hit the player who fell in.
 - Someone leaves: their items stay where they were. The host leaves: the player who joined first takes over.
-- You see what your friends are holding, and see them throw it.
+- You see what your friends are holding, and see them throw it and whistle.
 - Twelve characters. Names and characters are never used twice.
 - Players connect directly to each other, encrypted. If two of them can't reach each other, another player passes the data on.
 
@@ -77,7 +77,7 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 
 **Extra options** (hidden until the host opens them)
 - She crawls and jumps to places that are normally safe. She stalks. She ignores sounds. One of you plays her.
-- More inventory space. Lives per player or shared, helping up on or off, what happens without lives.
+- More inventory space. Locks that pick themselves. Lives per player or shared, helping up on or off, what happens without lives.
 
 ## Known limits
 

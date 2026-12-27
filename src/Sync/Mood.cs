@@ -25,7 +25,7 @@ namespace NunMP.Sync
         Transform spine, chest, neck, head, lArm, rArm, lFore, rFore, lSh, rSh; Animator of;
         static void Turn(Transform b, Vector3 axis, float deg) { if (b && Mathf.Abs(deg) > 0.01f) b.Rotate(axis, deg, Space.World); }
 
-        public void Pose(Animator a, Transform root, float tiredTo, float fearTo, float speed, float down, bool crouched)
+        public void Pose(Animator a, Transform root, float tiredTo, float fearTo, float speed, float down, bool crouched, bool still)
         {
             if (of != a)
             {
@@ -67,7 +67,7 @@ namespace NunMP.Sync
                 lookTo = turned ? 0 : (Random.value < 0.5f ? -1 : 1) * (run > 0.3f ? 75f : Random.Range(35f, 70f));
                 nextLook = Time.time + (turned ? Random.Range(1.6f, 4f) : run > 0.3f ? 0.45f : Random.Range(0.6f, 1.3f));
             }
-            if (f <= 0.35f) lookTo = 0;
+            if (f <= 0.35f || still) lookTo = 0;
             look = Mathf.MoveTowards(look, lookTo, dt * 330f);
             Turn(chest, up, look * 0.25f); Turn(neck, up, look * 0.35f); Turn(head, up, look * 0.4f);
         }

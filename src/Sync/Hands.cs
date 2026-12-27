@@ -14,7 +14,7 @@ namespace NunMP.Sync
     public class Hands : MonoBehaviour
     {
         const byte TurnEv = 64; public const byte LeaveEv = 65;
-        const float Same = 2f;
+        const float Same = 2f; const int None = 999;
 
         struct Use { public byte slot; public int state; public float t; }
         struct Out { public bool solved; public int hour; public float minutes; }
@@ -23,25 +23,65 @@ namespace NunMP.Sync
         static readonly Dictionary<GameObject, bool> kinds = new Dictionary<GameObject, bool>();
         static readonly HashSet<ClockTurn> watched = new HashSet<ClockTurn>();
         static readonly Regex ByHand = new Regex("RewiredCheckButton|CheckKeyboardInput|CheckButtonInput|ClockTurn|StartLockPicking");
-        static float nextTurn, sentMinutes; static int sentHour;
+        static float nextTurn, sentMinutes, search; static int sentHour; static bool ready;
+        static readonly Dictionary<PickLock, Out> turns = new Dictionary<PickLock, Out>();
 
-        public static string Debug => $"mine=[{string.Join(", ", mine.Keys.Where(g => g).Select(g => g.name))}] theirs=[{string.Join(", ", theirs.Where(k => k.Key).Select(k => $"{k.Key.name}:{k.Value.slot}"))}] leave=[{string.Join(", ", leave.Keys.Where(g => g).Select(g => g.name))}] watched={watched.Count}";
+        public static string Debug => $"mine=[{string.Join(", ", mine.Keys.Where(g => g).Select(g => g.name))}] theirs=[{string.Join(", ", theirs.Where(k => k.Key).Select(k => $"{k.Key.name}:{k.Value.slot}"))}] leave=[{string.Join(", ", leave.Keys.Where(g => g).Select(g => g.name))}] watched={watched.Count} turns=[{string.Join(", ", turns.Where(k => k.Key).Select(k => $"{k.Value.minutes:0}/{k.Value.hour}"))}] by itself={Rules.AutoPick} ready={ready}";
 
         public static void Init()
         {
-            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, _) => { theirs.Clear(); mine.Clear(); leave.Clear(); kinds.Clear(); watched.Clear(); };
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, _) => { theirs.Clear(); mine.Clear(); leave.Clear(); kinds.Clear(); watched.Clear(); turns.Clear(); ready = false; };
             Session.On(Msg.Event, (slot, r) =>
             {
                 var ev = r.ReadByte();
                 if (ev != TurnEv && ev != LeaveEv || !GameFlow.InGame) return;
                 var si = WorldSync.Find<StateInteractable>(r.ReadString()); if (!si) return;
                 var go = si.gameObject; var x = new Out { hour = r.ReadInt32(), minutes = r.ReadSingle() };
+                if (ev == TurnEv && go.GetComponent<PickLock>() is PickLock lk && lk) { Follow(lk, x); return; }
                 if (ev == TurnEv) { foreach (var c in watched) if (Of(c) == go) Turn(c, x, true); return; }
                 x.solved = r.ReadBoolean(); byte who = r.ReadByte();
                 if (mine.ContainsKey(go) || !theirs.TryGetValue(go, out var u) || u.slot != who) return;
                 Left(si, x, who != slot);
             });
         }
+
+        public static Vector3 Face(PickLock k) => (k.resetLockpickPt.position - k.placeLockpickPt.position).normalized;
+        public static PickLock Lock(byte slot)
+        {
+            foreach (var u in theirs) if (u.Value.slot == slot && u.Key && u.Key.activeInHierarchy && !leave.ContainsKey(u.Key) && u.Key.GetComponent<PickLock>() is PickLock k && k) return k;
+            return null;
+        }
+        static void Follow(PickLock k, Out x)
+        {
+            if (!theirs.ContainsKey(k.gameObject)) return;
+            bool had = turns.TryGetValue(k, out var o) && o.hour != None, has = x.hour != None; turns[k] = x;
+            if (had && !has) k.BreakAudio.Play(); k.lockpick.gameObject.SetActive(has);
+        }
+        static void Picking()
+        {
+            float ease = 1 - Mathf.Exp(-12f * Time.deltaTime);
+            if (turns.Count > 0) foreach (var t in turns.ToList())
+            {
+                var k = t.Key; if (!k || !theirs.ContainsKey(k.gameObject)) { turns.Remove(k); continue; }
+                if (t.Value.hour == None) continue;
+                k.lockpick.localEulerAngles = new Vector3(0, 0, Mathf.LerpAngle(k.lockpick.localEulerAngles.z, t.Value.minutes, ease));
+                var c = k.lockCylinder.localEulerAngles; k.lockCylinder.localEulerAngles = new Vector3(c.x, c.y, Mathf.LerpAngle(c.z, t.Value.hour, ease));
+            }
+            ready = false; PickLock mineK = null; foreach (var g in mine.Keys) if (g && g.GetComponent<PickLock>() is PickLock q && q) mineK = q;
+            if (!mineK) { search = 0; return; }
+            bool up = mineK.lockpick.gameObject.activeSelf; var e = mineK.lockpick.localEulerAngles; search = up ? search + Time.deltaTime : 0;
+            if (Rules.AutoPick && search > 0.7f)
+            {
+                float to = mineK.solveAngle + (mineK.solveAngle > 180f ? -0.2f : 0.2f) * mineK.solveRange; ready = Mathf.Abs(e.z - mineK.solveAngle) < mineK.solveRange * 0.6f;
+                if (!ready) mineK.lockpick.localEulerAngles = new Vector3(e.x, e.y, Mathf.MoveTowardsAngle(e.z, to, Time.deltaTime * 150f * (0.3f + Mathf.Abs(Mathf.Sin(search * 4f)))));
+            }
+            int h = up ? Mathf.RoundToInt(Mathf.DeltaAngle(0, mineK.lockCylinder.localEulerAngles.z)) : None; float m = mineK.lockpick.localEulerAngles.z;
+            if (Time.unscaledTime < nextTurn || h == sentHour && Mathf.Abs(Mathf.DeltaAngle(m, sentMinutes)) < 1f) return;
+            var id = WorldSync.Id(mineK.GetComponent<StateInteractable>()); if (id == null) return;
+            nextTurn = Time.unscaledTime + 0.12f; sentHour = h; sentMinutes = m;
+            Session.Broadcast(Msg.Event, w => { w.Write(TurnEv); w.Write(id); w.Write(h); w.Write(m); }, true);
+        }
+        public static float Axis(Rewired.Player p, string name) => !Rules.AutoPick ? p.GetAxis(name) : ready && name == "Move Horizontal" ? 1f : 0f;
 
         static GameObject Of(Task t) => t.ownerSystem?.agent ? t.ownerSystem.agent.gameObject : null;
         static bool Kind(GameObject go)
@@ -54,7 +94,7 @@ namespace NunMP.Sync
         public static void Begin(StateInteractable si, int state)
         {
             var go = si.gameObject; if (!Kind(go)) return;
-            theirs.Remove(go); leave.Remove(go); mine[go] = new Use { slot = Session.MySlot, state = state, t = Time.time };
+            theirs.Remove(go); leave.Remove(go); mine[go] = new Use { slot = Session.MySlot, state = state, t = Time.time }; sentHour = -999;
         }
 
         public static bool Refuse(StateInteractable si, byte slot, int state)
@@ -90,6 +130,7 @@ namespace NunMP.Sync
             if (name == "Solve") pk.UnlockAudio.Play();
             else if (name == "End") { pk.lockpick.gameObject.SetActive(false); theirs.Remove(go); }
         }
+        public static bool IsMine(GameObject go) => mine.ContainsKey(go);
         public static void Said(GameObject go, string name) { if (name == "End" && mine.Remove(go)) leave.Remove(go); }
 
         static void Tell(GameObject go, Out x, byte who)
@@ -111,6 +152,7 @@ namespace NunMP.Sync
 
         void Update()
         {
+            if (GameFlow.InGame) Picking();
             if (mine.Count > 0) foreach (var kv in mine.ToList()) if (!kv.Key || Time.time - kv.Value.t > 1.5f && Idle(kv.Key)) { mine.Remove(kv.Key); if (kv.Key) leave.Remove(kv.Key); }
             if (!Session.IsHost || theirs.Count == 0 || !GameFlow.InGame || Events.CatchingUp) return;
             foreach (var kv in theirs.ToList())

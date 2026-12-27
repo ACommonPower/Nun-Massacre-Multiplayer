@@ -39,7 +39,6 @@ namespace NunMP.Sync
             Session.PeerLeft += Remove;
             MessagesGranny.FlashlightToggleEvent += on => flashOn = on;
             MessagesGranny.LighterToggleEvent += on => lighterOn = on;
-            MessagesGranny.VentEnterExitEvent += v => inVent = v;
         }
 
         static Puppet Get(byte slot)
@@ -80,7 +79,7 @@ namespace NunMP.Sync
             if (Local.playerStates && Local.playerStates.StateCheck() == PlayerStates.States.Hiding) f |= PlayerFlags.Hiding;
             if (flashOn) f |= PlayerFlags.Light;
             if (lighterOn) f |= PlayerFlags.Lighter;
-            if (inVent) f |= PlayerFlags.InVent;
+            if (inVent = Vents.At(feet)) f |= PlayerFlags.InVent;
             bool dead = !Down.Active && Local.health && !Local.health.isAlive() || LivesSync.Spectating;
             if (dead) f |= PlayerFlags.Dead;
             if (!cc || !cc.enabled || cc.isGrounded) { f |= PlayerFlags.Grounded; if (!dead && !WireTrap.Caught && Safety.Firm(feet)) MyLastGood = feet; }
@@ -124,9 +123,9 @@ namespace NunMP.Sync
         {
             if (steps && steps.isPlaying) stepsAt.Place(steps.transform, stepsLp, transform.position + Vector3.up * 0.1f, 0.1f);
             if (!anim || !anim.enabled || !anim.gameObject.activeInHierarchy || Time.time < deadUntil) { Hand.Hide(); return; }
-            bool flat = fallen > 0.02f; if (gait != null && gait.Ready) { float dt = Mathf.Min(Time.deltaTime, 0.05f); if (flat) gait.Lie(dt); else gait.Step(vel, (Flags & PlayerFlags.Crouch) != 0, airborne > 0.12f, dt); }
-            mood.Pose(anim, transform, Tired / 255f, Fear / 255f, Speed, fallen, (Flags & PlayerFlags.Crouch) != 0);
-            Hand.Take(Items.InHand(Slot)); Hand.Step(anim, flat, (Flags & PlayerFlags.Crouch) != 0, Mathf.Min(Time.deltaTime, 0.05f));
+            bool flat = fallen > 0.02f, low = (Flags & PlayerFlags.Crouch) != 0 && !Hand.AtLock; if (gait != null && gait.Ready) { float dt = Mathf.Min(Time.deltaTime, 0.05f); if (flat) gait.Lie(dt); else gait.Step(vel, low, airborne > 0.12f, dt); }
+            mood.Pose(anim, transform, Tired / 255f, Fear / 255f, Speed, fallen, low, Hand.Piping || Hand.Busy);
+            Hand.Take(Items.InHand(Slot)); Hand.Step(anim, flat, low, Mathf.Min(Time.deltaTime, 0.05f));
         }
         Grip hand; public Grip Hand => hand ?? (hand = new Grip(this));
         float airborne;
@@ -192,6 +191,20 @@ namespace NunMP.Sync
             if (!steps.isPlaying) stepsAt.Reset(); stepsAt.Place(steps.transform, stepsLp, transform.position + Vector3.up * 0.1f, 0.1f);
             steps.pitch = Random.Range(0.94f, 1.06f); steps.PlayOneShot(set[Random.Range(0, set.Length)], (speed > 4f ? 0.3f : 0.15f) * Volumes.Steps);
         }
+        Vector3 shift, facing = Vector3.forward; float turned;
+        void Approach(Vector3 pos, bool cant, float dt)
+        {
+            var k = cant ? null : Hands.Lock(Slot); var want = Vector3.zero;
+            if (k)
+            {
+                facing = -Hands.Face(k); facing.y = 0; want = k.placeLockpickPt.position - facing.normalized * 0.46f - pos; want.y = 0;
+                if (want.magnitude > 2.2f) { k = null; want = Vector3.zero; }
+            }
+            var was = shift; shift = Vector3.MoveTowards(shift, want, (cant ? 7f : k ? 1.7f : 0.6f + vel.magnitude) * dt); if (!cant) vel += (shift - was) / dt;
+            turned = cant ? 0 : Mathf.MoveTowards(turned, k ? 1 : 0, dt / 0.4f); Hand.Lock(k, (shift - want).magnitude < 0.2f);
+            if (turned > 0) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(facing), turned * turned * (3 - 2 * turned));
+            if (shift != Vector3.zero) anim.transform.localPosition += transform.InverseTransformVector(shift);
+        }
         float deadUntil; Quaternion deadRot; Vector3 deadPos;
         public void PlayDeath()
         {
@@ -226,6 +239,7 @@ namespace NunMP.Sync
             var turn = Mathf.DeltaAngle(lastYaw, yaw) / dt;
             lastPos = pos; lastYaw = yaw;
             transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0));
+            Approach(pos, (Flags & (PlayerFlags.Hiding | PlayerFlags.Dead | PlayerFlags.Down)) != 0, dt);
             bool hidden = (Flags & (PlayerFlags.Hiding | PlayerFlags.Dead)) != 0;
             if ((Flags & PlayerFlags.Hiding) != 0 && (Flags & PlayerFlags.Dead) == 0 && Beds.Mine && Beds.Of(pos) == Beds.Mine)
             {

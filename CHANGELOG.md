@@ -1,5 +1,16 @@
 # Changes
 
+## 0.9.4
+
+- Voices are a third quieter.
+- You hear yourself only as an echo of the room, not directly. How loud: **Your own echo** on the Volume page.
+- Your friends are on the radar again, as steady bright dots. The nun blinks, and only shows while she moves.
+- No more marks over the head of somebody who speaks. The MIC bar is a little smaller.
+- You see your friends whistle, with two fingers at the lips. Whistles echo: long in halls, short in small rooms.
+- You see your friends pick locks: one hand on the wrench, the other turns the paperclip.
+- New extra option: locks pick themselves. You still need the wrench and a paperclip.
+- Fixed: she stood in front of the vent fan forever when somebody sat behind it. She now really stops at vents and leaves after 5 seconds.
+
 ## 0.9.3
 
 - Fixed: a door a teammate had moved could stay locked for you.

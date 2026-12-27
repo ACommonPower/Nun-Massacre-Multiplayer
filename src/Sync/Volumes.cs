@@ -6,7 +6,7 @@ namespace NunMP.Sync
 {
     public class Volumes : MonoBehaviour
     {
-        public static float All = PlayerPrefs.GetFloat("nunmp_vol_all", 1f), Steps = PlayerPrefs.GetFloat("nunmp_vol_steps", 1f), Whistles = PlayerPrefs.GetFloat("nunmp_vol_whistles", 1f), Own = PlayerPrefs.GetFloat("nunmp_vol_own", 0.6f);
+        public static float All = PlayerPrefs.GetFloat("nunmp_vol_all", 1f), Steps = PlayerPrefs.GetFloat("nunmp_vol_steps", 1f), Whistles = PlayerPrefs.GetFloat("nunmp_vol_whistles", 1f), Own = PlayerPrefs.GetFloat("nunmp_vol_echo", PlayerPrefs.GetInt("nunmp_ownecho", 1) == 1 ? 0.6f : 0);
         const float OwnSteps = 0.55f;
         static readonly FieldInfo nun = AccessTools.Field(typeof(ControlsSettings), "_nunvolume"), told = AccessTools.Field(typeof(ControlsSettings), "nunVolumeEvent");
         static readonly System.Collections.Generic.Dictionary<ulong, float> people = new System.Collections.Generic.Dictionary<ulong, float>();

@@ -80,6 +80,7 @@ namespace NunMP.Sync
                 {
                     if (first && i.Calls(dt)) { i.operand = AccessTools.Method(typeof(HandFixes), nameof(MouseStep)); first = false; }
                     if (i.Calls(AccessTools.Method(typeof(Rewired.Player), nameof(Rewired.Player.GetButton), new[] { typeof(string) }))) { i.opcode = System.Reflection.Emit.OpCodes.Call; i.operand = AccessTools.Method(typeof(Hands), nameof(Hands.Quit)); }
+                    if (i.Calls(AccessTools.Method(typeof(Rewired.Player), nameof(Rewired.Player.GetAxis), new[] { typeof(string) }))) { i.opcode = System.Reflection.Emit.OpCodes.Call; i.operand = AccessTools.Method(typeof(Hands), nameof(Hands.Axis)); }
                     yield return i;
                 }
             }

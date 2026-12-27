@@ -193,11 +193,11 @@ namespace NunMP.Sync
             if (was) NunSync.Fsm.SendEvent("StopChase");
         }
         public static bool Scaring => Var("Jumpscared");
-        public static void GiveUp(string why)
+        public static void GiveUp(string why, Vector3? at = null)
         {
             var spot = bb ? bb.GetVariable<Transform>("Target")?.value : null;
             Plugin.Log.LogInfo($"nun {why}: lets {(Current == LocalSlot ? "host" : "slot " + Current)} go");
-            Leave(spot ? spot.position : NunSync.Killer.transform.position, 254); droppedNear = 3f;
+            Leave(at ?? (spot ? spot.position : NunSync.Killer.transform.position), 254); droppedNear = 3f;
         }
         public static void Leave(Vector3 at, byte who)
         {

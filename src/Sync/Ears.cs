@@ -16,7 +16,7 @@ namespace NunMP.Sync
         public static string Debug => $"going={going} spot={spot:F1} loud={loud:0.0} for={(going ? Time.time - began : 0):0}s nothing={nothing.Count}";
         public static bool Busy => going;
         public static void Drop() { going = there = remembered = false; }
-        public static void Clear() { going = there = remembered = false; nothing.Clear(); Memory.Clear(); Stalk.Clear(); Mercy.Clear(); Patrol.Clear(); }
+        public static void Clear() { going = there = remembered = false; nothing.Clear(); Memory.Clear(); Stalk.Clear(); Mercy.Clear(); Patrol.Clear(); Vents.Clear(); Stride.Clear(); }
 
         static FSM Plan => NunSync.Fsm ? NunSync.Fsm.graph as FSM : null;
         static int Step { get { var g = Plan; return g == null || g.currentState == null ? -1 : g.allNodes.IndexOf(g.currentState); } }
@@ -31,7 +31,7 @@ namespace NunMP.Sync
                 if (Targets.Engaged) Memory.Hear(alertPos, alertRadius);
                 if (__instance.Ignore.value || !agentAlerted || agentAlerted != __instance.agent || __instance.isWindingDown) return true;
                 var her = agentAlerted.position;
-                if (Mercy.LetsBe(Vector3.Distance(her, alertPos))) return false;
+                if (Mercy.LetsBe(Vector3.Distance(her, alertPos)) || Vents.LetsBe(alertPos)) return false;
                 if (Stalk.Active && alertRadius < 10f) return false;
                 if (going && (Targets.Engaged || Time.time - began > 40f)) going = false;
                 if (going)

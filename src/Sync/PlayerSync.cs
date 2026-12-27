@@ -123,15 +123,17 @@ namespace NunMP.Sync
         void LateUpdate()
         {
             if (steps && steps.isPlaying) stepsAt.Place(steps.transform, stepsLp, transform.position + Vector3.up * 0.1f, 0.1f);
-            if (!anim || !anim.enabled || !anim.gameObject.activeInHierarchy || Time.time < deadUntil) return;
+            if (!anim || !anim.enabled || !anim.gameObject.activeInHierarchy || Time.time < deadUntil) { Hand.Hide(); return; }
             bool flat = fallen > 0.02f; if (gait != null && gait.Ready) { float dt = Mathf.Min(Time.deltaTime, 0.05f); if (flat) gait.Lie(dt); else gait.Step(vel, (Flags & PlayerFlags.Crouch) != 0, airborne > 0.12f, dt); }
             mood.Pose(anim, transform, Tired / 255f, Fear / 255f, Speed, fallen, (Flags & PlayerFlags.Crouch) != 0);
+            Hand.Take(Items.InHand(Slot)); Hand.Step(anim, flat, (Flags & PlayerFlags.Crouch) != 0, Mathf.Min(Time.deltaTime, 0.05f));
         }
+        Grip hand; public Grip Hand => hand ?? (hand = new Grip(this));
         float airborne;
         Animator anim; Gait gait; Vector3 vel; bool lying; Quaternion lieRot; AudioSource steps; AudioLowPassFilter stepsLp; readonly Acoustics.Spot stepsAt = new Acoustics.Spot(); int lastStep = -1;
         public Gait Walks => gait;
         public Vector3 Mouth => transform.position + Vector3.up * Mathf.Max(0.15f, EyeNow - 0.08f);
-        void OnDestroy() => gait?.Dispose();
+        void OnDestroy() { gait?.Dispose(); hand?.Dispose(); }
         Light lamp;
         Vector3 lastPos;
         float lastYaw;

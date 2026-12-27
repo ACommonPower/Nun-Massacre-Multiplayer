@@ -52,9 +52,15 @@ namespace NunMP.UI
             };
         }
 
-        static readonly string[] Names = { "Final Girl", "Last One Left", "Dead Meat", "Night Shift", "Camp Counselor", "Bad Habit", "Altar Boy", "Lost Soul", "Prom Queen", "Hitchhiker" };
+        static readonly string[] First = { "Final", "Last", "Dead", "Night", "Lost", "Rusty", "Pale", "Hollow", "Nervous", "Sleepless", "Unlucky", "Barefoot", "Muddy", "Quiet", "Bitter", "Crooked", "Lonely", "Haunted" };
+        static readonly string[] Second = { "Girl", "Sinner", "Altar Boy", "Hitchhiker", "Janitor", "Orphan", "Organist", "Pilgrim", "Camper", "Neighbor", "Babysitter", "Prom Queen", "Choir Boy", "Drifter", "Sexton", "Counselor", "Witness", "Stranger" };
+        static readonly System.Random dice = new System.Random(System.Guid.NewGuid().GetHashCode());
+        static string AnyName()
+        {
+            for (int i = 0; ; i++) { var n = First[dice.Next(First.Length)] + " " + Second[dice.Next(Second.Length)]; if (n.Length <= Session.MaxName && (i > 99 || !Session.Active || n != Shown && !Session.Taken(n, Session.MySlot))) return n; }
+        }
         static string Chosen { get => PlayerPrefs.GetString("nunmp_name", ""); set { PlayerPrefs.SetString("nunmp_name", value); PlayerPrefs.Save(); if (Session.Active) Session.SetName(MyName); } }
-        static readonly string given = Names[(int)((uint)System.Guid.NewGuid().GetHashCode() % Names.Length)];
+        static readonly string given = AnyName();
         static string MyName => Chosen != "" ? Chosen : SteamLobby.Ready ? Steamworks.SteamFriends.GetPersonaName() : given;
         static bool InMenu => SceneManager.GetActiveScene().name == GameFlow.MenuScene;
 
@@ -337,8 +343,8 @@ namespace NunMP.UI
             Title("- YOUR NAME -"); Gap(4);
             Line("Others see you as " + Shown); Gap(4);
             Item("Type a name", () => { if (typing) TakeTyped(); else { typed = ""; StartTyping(); } }, typing ? typed + (Time.unscaledTime % 1 < 0.5f ? "_" : " ") : "");
-            if (typing) Line("Type it, then press Enter"); else Gap(4);
-            foreach (var n in Names) { bool mine = Shown == n, gone = !mine && Session.Active && Session.Taken(n, Session.MySlot); Item(n, () => { StopTyping(); Chosen = n; }, mine ? "You" : gone ? "Taken" : "", !gone); }
+            Item("Random name", () => { StopTyping(); typed = ""; Chosen = AnyName(); });
+            if (typing) Line("Type it, then press Enter");
             if (SteamLobby.Ready) Item("Your Steam name", () => { StopTyping(); Chosen = ""; }, Chosen == "" ? "In use" : "");
             Gap(4); Item("Back", Back);
         }
@@ -509,6 +515,7 @@ namespace NunMP.UI
         }
         static List<SkinUI> Scenarios() => Resources.FindObjectsOfTypeAll<SkinUI>().Where(s => s.gameObject.scene.IsValid() && (s.GetIsUnlocked() || !Session.IsHost)).OrderBy(s => s.transform.GetSiblingIndex()).ToList();
 
+        static readonly byte[] Spaces = { 0, 4, 5, 6, 8 };
         void ExtraPage()
         {
             bool e = Session.IsHost && !Session.GameStarted;
@@ -518,6 +525,7 @@ namespace NunMP.UI
             Tick("Randomize item locations", RandomizeItemLocationsMode.RandomModeEnabled, () => { RandomizeItemLocationsMode.RandomModeEnabled = !RandomizeItemLocationsMode.RandomModeEnabled; Session.SendRoster(); }, e);
             Tick("A voice helps when you're lost", Rules.Hints, () => Do(() => Rules.Hints = !Rules.Hints), e);
             Tick("Friends can help you up", Rules.Revive, () => Do(() => Rules.Revive = !Rules.Revive), e);
+            Item("Inventory space", () => Do(() => Rules.Space = Spaces[(Array.IndexOf(Spaces, Rules.Space) + 1) % Spaces.Length]), Rules.Space == 0 ? "Original" : Rules.Space + " items", e);
             Item("Lives", () => Do(() => Rules.Lives = (Rules.Lives + 1) % 10), Rules.Lives == 0 ? "Original" : Rules.Lives.ToString(), e);
             Item("Lives belong to", () => Do(() => Rules.Mode = Rules.Mode == Rules.LivesMode.Shared ? Rules.LivesMode.PerPlayer : Rules.LivesMode.Shared), Rules.Mode == Rules.LivesMode.Shared ? "The whole team" : "Each player", e);
             Item("Out of lives", () => Do(() => Rules.Out = Rules.Out == Rules.OutMode.Spectate ? Rules.OutMode.GameOverAll : Rules.OutMode.Spectate), Rules.Out == Rules.OutMode.Spectate ? "Watch the others" : "Game over for all", e);

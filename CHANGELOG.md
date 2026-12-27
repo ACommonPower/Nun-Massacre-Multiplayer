@@ -1,5 +1,20 @@
 # Changes
 
+## 0.9.2
+
+- You see what the others hold in their hands, and see them throw it.
+- New whistles, recorded for real.
+- **Random name** instead of the list of names.
+- More inventory space, in the extra options.
+- The nun no longer camps at a vent: after 5 seconds she leaves for a while. With *Nowhere is safe* she still crawls in.
+- She no longer camps next to somebody who is down.
+- She runs when she chases, for as long as the chase lasts. Before, she sprinted once and then only walked.
+- She follows around corners instead of stopping at the last place she saw you.
+- She sticks to one player, and only turns to another who is right next to her.
+- The radar shows her for everybody, not only for the host.
+- The chase bells play for everybody. Before, the host's volume setting was used for all players. Teammates close by hear them too.
+- Getting back in after a lost connection no longer loses what happened meanwhile.
+
 ## 0.9.1
 
 - The walkie-talkie is gone. You hear each other by distance only, muffled by walls.

@@ -61,6 +61,7 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 - Beaten down, you can crawl, and a friend can help you up. If nobody comes it costs a life.
 - Barbed wire and the acid vent cost one life and only hit the player who fell in.
 - Someone leaves: their items stay where they were. The host leaves: the player who joined first takes over.
+- You see what your friends are holding, and see them throw it.
 - Twelve characters. Names and characters are never used twice.
 - Players connect directly to each other, encrypted. If two of them can't reach each other, another player passes the data on.
 
@@ -70,11 +71,12 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 - She goes after one person at a time and rarely gives up.
 - She walks to where a sound came from and searches there.
 - If she has kept a group stuck for long, she goes somewhere else for a while.
+- She doesn't camp at vents: after 5 seconds she leaves for a while.
 - After she got somebody the others have a short break: long on Easy, none on Extreme.
 
 **Extra options** (hidden until the host opens them)
 - She crawls and jumps to places that are normally safe. She stalks. She ignores sounds. One of you plays her.
-- Lives per player or shared, helping up on or off, what happens without lives.
+- More inventory space. Lives per player or shared, helping up on or off, what happens without lives.
 
 ## Known limits
 

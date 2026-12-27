@@ -49,12 +49,20 @@ namespace NunMP.Sync
 
         internal static FSMOwner Fsm => Killer ? Killer.GetComponent<FSMOwner>() : null;
 
+        public static Vector3 Going; static Vector3 wasAt;
+        static void Track()
+        {
+            float dt = Time.deltaTime; if (dt <= 0) return; var p = Killer.transform.position; var v = (p - wasAt) / dt; wasAt = p;
+            Going = v.sqrMagnitude > 400f ? Vector3.zero : Vector3.Lerp(Going, v, 1 - Mathf.Exp(-8f * dt));
+        }
+
         void Update()
         {
             if (!GameFlow.InGame) { Killer = null; TargetSlot = 0; puppeted = false; interp.Clear(); NunAudio.Reset(); return; }
             if (!Killer) { Killer = GameObject.Find("Characters/Killer Stuff new/Killer"); if (!Killer) return; anim = Killer.GetComponent<Animator>(); }
             if (Session.MySlot == Driver) { if (NunMode.Active) StopAI(keepAgent: true); HostSend(); }
             else ClientDrive();
+            Track();
         }
 
         void HostSend()

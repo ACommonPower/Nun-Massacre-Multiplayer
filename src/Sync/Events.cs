@@ -27,10 +27,11 @@ namespace NunMP.Sync
                 var x = new Rec { slot = slot, seq = seq, t = t, d = r.ReadBytes((int)(r.BaseStream.Length - r.BaseStream.Position)) };
                 past.Add(x); Record(slot, seq, x.d);
             });
-            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, _) => ready = false;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, _) => ready = oldWorld = false;
         }
 
-        public static void NewRound(bool late) { log.Clear(); waiting.Clear(); past.Clear(); ready = running = CatchingUp = false; Late = late; }
+        public static void NewRound(bool late) { log.Clear(); waiting.Clear(); past.Clear(); ready = running = CatchingUp = false; Late = late; oldWorld = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == GameFlow.GameScene; }
+        static bool oldWorld;
 
         public static bool HostOnly(byte ev) =>
             ev == (byte)Ev.Noise || ev == (byte)Ev.BedHide || ev == (byte)Ev.Pulled || ev == (byte)Ev.Alarm || ev == (byte)WEv.KillerEvent || ev == (byte)LEv.LifeLost || ev == (byte)LEv.PoolIs;
@@ -82,7 +83,7 @@ namespace NunMP.Sync
 
         public static void Tick()
         {
-            if (ready || running || !GameFlow.InGame || !WorldSync.Built) return;
+            if (ready || running || oldWorld || !GameFlow.InGame || !WorldSync.Built) return;
             if (Late && past.Count > 0) { running = true; Plugin.Instance.StartCoroutine(CatchUp()); }
             else Open();
         }

@@ -47,5 +47,6 @@
   </Target>
   <ItemGroup>
     <EmbeddedResource Include="people\*.nmc" LogicalName="NunMP.people.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="sounds\*.bin" LogicalName="NunMP.sounds.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

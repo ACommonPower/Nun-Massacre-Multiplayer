@@ -261,6 +261,7 @@ namespace NunMP.Sync
                         var ammo = r.ReadInt32();
                         if (!Items.MayRelease(id, slot)) { Send(WEv.ItemTaken, w => w.Write(id)); break; }
                         if (it) Items.Place(it, pos, rot, imp, ammo);
+                        Items.Empty(slot); if (it && !Events.CatchingUp && PlayerSync.Puppets.TryGetValue(slot, out var by) && by) by.Hand.Throw(it);
                         break;
                     }
                 case WEv.KillerEvent:

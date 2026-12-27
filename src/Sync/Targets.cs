@@ -165,7 +165,7 @@ namespace NunMP.Sync
                 localPlayer = bb.GetVariable<Transform>("Player").value;
                 localHit = bb.GetVariable<Transform>("Hit Target for killer").value;
             }
-            Memory.Tick(); Stalk.Tick(); Mercy.Tick();
+            Memory.Tick(); Stalk.Tick(); Mercy.Tick(); Vents.Tick(); Stride.Tick();
             foreach (var p in PlayerSync.Puppets.Values) if (p && p.Dummy != null) p.Dummy.Crouch((p.Flags & PlayerFlags.Hiding) != 0);
             bool valid = Current == LocalSlot ? LocalEligible : CurDummy != null && CurDummy.Eligible;
             if (!valid && Engaged && Gap(Current) < 5f) gotOne = true;
@@ -283,11 +283,15 @@ namespace NunMP.Sync
         static string Names(int m) => string.Join(",", Enumerable.Range(0, 32).Where(i => (m >> i & 1) == 1).Select(LayerMask.LayerToName));
 
         [HarmonyPatch(typeof(Humanoid.Agent.EnemyHunter.Tasks.CanSeeSightDetectable), "OnCheck")]
-        static class Sight
+        internal static class Sight
         {
+            static byte held; static float heldAt, tempted, nextSwap;
+            public static float LostFor => held == Targets.Current ? Time.time - heldAt : 99;
+            const float Hold = 1.5f, Beside = 2.5f, Behind = 7f;
             static bool Prefix(Humanoid.Agent.EnemyHunter.Tasks.CanSeeSightDetectable __instance, ref bool __result)
             {
-                if (!Targets.HostMP || PlayerSync.Puppets.Count == 0 || !NunSync.Killer || !__instance.agent || !__instance.agent.IsChildOf(NunSync.Killer.transform)) return true;
+                if (!Targets.HostMP || !NunSync.Killer || !__instance.agent || !__instance.agent.IsChildOf(NunSync.Killer.transform)) return true;
+                if (PlayerSync.Puppets.Count == 0) { if (!Vents.LetsBe(Targets.LocalSlot)) return true; __result = false; return false; }
                 __result = false;
                 bool searching = __instance.Ignore.name == "IgnoreSight";
                 if (__instance.Ignore.value || __instance.IgnoreDebug.value) { if (searching) noticing.Clear(); return false; }
@@ -302,10 +306,16 @@ namespace NunMP.Sync
                 {
                     if (Memory.Due)
                     {
-                        if (Targets.Current != Targets.LocalSlot && Targets.LocalEligible && Look(__instance, null)) Memory.See(Targets.LocalSlot, PlayerSync.Local.transform.position);
-                        foreach (var d in Targets.Dummies) if (d.Slot != Targets.Current && Look(__instance, d)) Memory.See(d.Slot, d.Root.position);
+                        bool beside = false;
+                        if (Targets.Current != Targets.LocalSlot && Targets.LocalEligible && Look(__instance, null)) { Memory.See(Targets.LocalSlot, PlayerSync.Local.transform.position); if (Targets.Gap(Targets.LocalSlot) < Beside) { beside = true; seen.Add(Targets.LocalSlot); } }
+                        foreach (var d in Targets.Dummies) if (d.Slot != Targets.Current && Look(__instance, d)) { Memory.See(d.Slot, d.Root.position); if (Targets.Gap(d.Slot) < Beside) { beside = true; seen.Add(d.Slot); } }
+                        tempted = beside && Targets.Gap(Targets.Current) > Behind ? tempted + 0.2f : 0;
+                        if (tempted >= 0.6f && Time.time > nextSwap) { tempted = 0; nextSwap = Time.time + 6f; Plugin.Log.LogInfo("nun takes the one right next to her"); Targets.Spotted(seen); __result = true; return false; }
+                        seen.Clear();
                     }
-                    if (Look(__instance, Targets.CurDummy)) { __result = true; return false; }
+                    if (held != Targets.Current) { held = Targets.Current; heldAt = Time.time; }
+                    if (Look(__instance, Targets.CurDummy)) { heldAt = Time.time; __result = true; return false; }
+                    if (Time.time - heldAt < Hold && Targets.CanBeHunted(held)) return false;
                     if (Targets.Current != Targets.LocalSlot && Targets.LocalEligible && !Targets.Dropped(Targets.LocalSlot) && Near(Targets.LocalSlot) && Look(__instance, null)) seen.Add(Targets.LocalSlot);
                     foreach (var d in Targets.Dummies) if (d.Slot != Targets.Current && !Targets.Dropped(d.Slot) && Near(d.Slot) && Look(__instance, d)) seen.Add(d.Slot);
                 }
@@ -320,7 +330,7 @@ namespace NunMP.Sync
                 var bb = NunSync.Killer.GetComponent<GraphOwner>().graph.blackboard;
                 var dv = bb.GetVariable<float>(lit ? "sightDelay_Light" : "sightDelay");
                 float need = dv != null ? dv.value : t.delayToSpot.value;
-                if (Stalk.LetsBe(slot) || Targets.Dropped(slot) || Mercy.LetsBe(Targets.Gap(slot)) || !Look(t, d)) { noticing.Remove(slot); return; }
+                if (Stalk.LetsBe(slot) || Vents.LetsBe(slot) || Targets.Dropped(slot) || Mercy.LetsBe(Targets.Gap(slot)) || !Look(t, d)) { noticing.Remove(slot); return; }
                 noticing.TryGetValue(slot, out var had);
                 noticing[slot] = had += Time.deltaTime;
                 LastSight = $"slot {(d == null ? "host" : slot.ToString())} lit={lit} {had:0.00}/{need:0.00}s calls={++calls}";

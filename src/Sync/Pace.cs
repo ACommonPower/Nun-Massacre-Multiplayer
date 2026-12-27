@@ -63,18 +63,18 @@ namespace NunMP.Sync
             falls.RemoveAll(f => Time.time - f.t > 300f);
             if (HintsOn) Hint();
             if (!Rules.Pacing || Crawl.Active) return;
-            var her = NunSync.Killer.transform.position; bool chasing = Targets.Engaged; bool full = false;
+            var her = NunSync.Killer.transform.position; bool chasing = Targets.Engaged; bool full = false, body = false;
             var all = Everyone().ToList();
             foreach (var gone in strain.Keys.Where(k => all.All(a => a.slot != k)).ToList()) strain.Remove(gone);
             foreach (var (slot, at, down) in all)
             {
                 strain.TryGetValue(slot, out var s);
-                bool close = Vector3.Distance(her, at) < Near && Mathf.Abs(her.y - at.y) < Floor;
-                if (close) s += dt / Patience * (down ? 3f : 1f); else s -= dt / (Patience * 0.8f);
-                strain[slot] = s = Mathf.Clamp01(s); full |= s >= 1f;
+                bool close = Vector3.Distance(her, at) < (down ? 10f : Near) && Mathf.Abs(her.y - at.y) < Floor;
+                if (close) s += dt / (down ? 6f : Patience); else if (down) s -= dt / 6f; else s -= dt / (Patience * 0.8f);
+                strain[slot] = s = Mathf.Clamp01(s); full |= s >= 1f; body |= down && s >= 1f;
             }
-            if (!full || chasing || Time.time < calmUntil || Targets.SeenAgo < 6f || Stalk.Active || !Free()) return;
-            Leave(all.Select(a => a.at).ToList());
+            if (!full || chasing || !body && Time.time < calmUntil || Targets.SeenAgo < (body ? 2f : 6f) || Stalk.Active || !Free()) return;
+            Leave(all.Select(a => a.at).ToList(), body ? "leaves the one who is down" : "ran out of patience");
         }
 
         static bool Free()
@@ -96,7 +96,7 @@ namespace NunMP.Sync
                 var far = corners.Where(c => c && Vector3.Distance(c.position, her) > 6f && SheCan(her, c.position)).OrderByDescending(c => Gap(c.position)).FirstOrDefault();
                 if (far) { var usual = goal.value; goal.value = far; Plugin.Instance.StartCoroutine(PutBack(goal, usual)); }
             }
-            NunSync.Fsm.SendEvent("Off Map");
+            NunSync.Fsm.SendEvent("Off Map"); Stride.Hurry();
             Plugin.Log.LogInfo($"nun {why}: goes off to {(goal?.value ? goal.value.position.ToString("F0") : "?")}");
         }
         static System.Collections.IEnumerator PutBack(Variable<Transform> v, Transform usual) { yield return new WaitForSeconds(1.5f); v.value = usual; }

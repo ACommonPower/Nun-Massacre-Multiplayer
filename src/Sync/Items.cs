@@ -12,7 +12,9 @@ namespace NunMP.Sync
     {
         public const byte HoldEv = 60, DeniedEv = 61, DropEv = 62, RestEv = 63;
 
-        class Held { public List<string> ids = new List<string>(); public int ammo = -1; }
+        class Held { public List<string> ids = new List<string>(); public int ammo = -1; public string hand = ""; }
+        public static string InHand(byte slot) => held.TryGetValue(slot, out var h) ? h.hand : "";
+        public static void Empty(byte slot) { if (held.TryGetValue(slot, out var h)) h.hand = ""; }
         static readonly Dictionary<byte, Held> held = new Dictionary<byte, Held>();
         static readonly Dictionary<string, byte> owner = new Dictionary<string, byte>();
         static string lastSent = "";
@@ -34,7 +36,7 @@ namespace NunMP.Sync
                 {
                     case HoldEv:
                         {
-                            var h = new Held { ammo = r.ReadInt32() };
+                            var h = new Held { ammo = r.ReadInt32(), hand = r.ReadString() };
                             int n = r.ReadByte();
                             for (int i = 0; i < n; i++) h.ids.Add(r.ReadString());
                             held[slot] = h;
@@ -65,17 +67,29 @@ namespace NunMP.Sync
         public static void Tick()
         {
             if (Time.unscaledTime < next || !GameFlow.InGame || !WorldSync.Built || !Inv) return;
-            next = Time.unscaledTime + 0.2f; if (Session.IsHost) SayRests();
+            next = Time.unscaledTime + 0.2f; if (Session.IsHost) SayRests(); Fit();
             var ids = Inv.items.Where(i => i && !WorldSync.IsTool(i)).Select(WorldSync.Id).Where(id => id != null).ToList();
             int ammo = Inv.items.Any(i => i is RevolverInteractable) ? RevolverInteractable.Bullets : -1;
-            var now = ammo + "|" + string.Join("|", ids);
+            var hand = Inv.EquippedItem && !Inv.isOpen() ? WorldSync.Id(Inv.EquippedItem) ?? "" : "";
+            var now = ammo + "|" + hand + "|" + string.Join("|", ids);
             if (now == lastSent && Time.unscaledTime < nextFull) return;
             lastSent = now; nextFull = Time.unscaledTime + 6f;
             Session.Broadcast(Msg.Event, w =>
             {
-                w.Write(HoldEv); w.Write(ammo);
+                w.Write(HoldEv); w.Write(ammo); w.Write(hand);
                 w.Write((byte)ids.Count); foreach (var id in ids) w.Write(id);
             }, true);
+        }
+
+        static Inventory fitted; static int usual;
+        public static int Space => fitted ? fitted.maxItems : 0;
+        static void Fit()
+        {
+            var inv = Inv; if (fitted != inv) { fitted = inv; usual = inv.maxItems; }
+            int want = Mathf.Max(usual, Rules.Space); if (inv.maxItems == want) return;
+            var pts = inv.itemPts.ToList();
+            while (pts.Count < want + 1) { var t = new GameObject("NunMP slot " + pts.Count) { layer = pts[0].gameObject.layer }.transform; t.SetParent(pts[0].parent, false); t.localScale = pts[0].localScale; pts.Add(t); }
+            inv.itemPts = pts.ToArray(); inv.maxItems = want; Plugin.Log.LogInfo($"room for {want} items (usually {usual})");
         }
 
         public static bool Claim(string id, byte slot)

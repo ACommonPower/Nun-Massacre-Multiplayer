@@ -21,6 +21,42 @@ namespace NunMP
             static void Postfix(ref bool __result) { if (Time.unscaledTime < pressUntil) __result = true; }
         }
 
+        static string RadarDot() { var rd = Object.FindObjectOfType<GrannyClone.Radar>(); if (!rd) return "none"; var im = rd.blip.GetComponent<UnityEngine.UI.Image>(); return (im.enabled ? "on" : "off") + "@" + rd.blip.localPosition.ToString("F0").Replace(" ", ""); }
+        System.Collections.IEnumerator Row(string arg)
+        {
+            var a = arg.Split('|'); int was = Sync.Grip.Throws; float end = Time.time + 6f; while (Sync.Grip.Throws == was && Time.time < end) yield return null;
+            for (int i = 0; i < 6; i++) { yield return new WaitForEndOfFrame(); Run("film " + a[0] + i + ".png|" + a[1]); yield return null; if (i > 2) yield return new WaitForSeconds(0.06f); }
+        }
+        static bool fleeing;
+        static System.Collections.IEnumerator Flee(float speed)
+        {
+            yield return null; fleeing = true; var me = Sync.PlayerSync.Local; var path = new UnityEngine.AI.NavMeshPath(); int mask = Sync.Pace.HerWays;
+            while (fleeing && me)
+            {
+                var at = me.transform.position; UnityEngine.AI.NavMeshHit h = default; bool ok = false; var her = Sync.NunSync.Killer.transform.position;
+                for (int i = 0; i < 60 && !ok; i++) { var c = Random.insideUnitCircle * 35f; ok = UnityEngine.AI.NavMesh.SamplePosition(at + new Vector3(c.x, 0, c.y), out h, 1f, mask) && Vector3.Distance(h.position, at) > 10f && Vector3.Distance(h.position, her) > Vector3.Distance(at, her) && UnityEngine.AI.NavMesh.SamplePosition(at, out var h0, 2f, mask) && UnityEngine.AI.NavMesh.CalculatePath(h0.position, h.position, mask, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete; }
+                if (!ok) { yield return new WaitForSeconds(0.2f); continue; }
+                foreach (var c in path.corners)
+                    while (fleeing && me && new Vector2(me.transform.position.x - c.x, me.transform.position.z - c.z).magnitude > 0.15f)
+                    {
+                        var cc = me.characterController; if (cc) cc.enabled = false; me.transform.position = Vector3.MoveTowards(me.transform.position, new Vector3(c.x, Mathf.Max(c.y + 1.05f, me.transform.position.y), c.z), speed * Time.deltaTime); if (cc) cc.enabled = true; yield return null;
+                    }
+            }
+        }
+        static System.Collections.IEnumerator PaceLog(float secs)
+        {
+            var lines = new System.Collections.Generic.List<string>(); var k = Sync.NunSync.Killer; var was = k.transform.position; float t0 = Time.time, last = Time.time;
+            while (Time.time - t0 < secs && k)
+            {
+                yield return new WaitForSeconds(0.25f);
+                var nav = k.GetComponent<UnityEngine.AI.NavMeshAgent>(); var an = k.GetComponent<Animator>(); var g = Sync.NunSync.Fsm ? Sync.NunSync.Fsm.graph as NodeCanvas.StateMachines.FSM : null;
+                int n = g != null && g.currentState != null ? g.allNodes.IndexOf(g.currentState) : -1; var sp = k.GetComponent<NodeCanvas.Framework.Blackboard>().GetVariable("Speed");
+                float v = Vector3.Distance(k.transform.position, was) / Mathf.Max(0.01f, Time.time - last); was = k.transform.position; last = Time.time;
+                lines.Add($"{Time.time - t0:0.0}s step={n} want={sp?.value} moved={v:0.00} nav={(nav && nav.enabled ? nav.speed : -1):0.00} fwd={an.GetFloat("Forward"):0.00} anim={an.speed:0.00} crouch={an.GetBool("Crouch")} gap={(Sync.PlayerSync.Local ? Vector3.Distance(k.transform.position, Sync.PlayerSync.Local.transform.position) : 0):0.0} yaw={k.transform.eulerAngles.y:0} at={k.transform.position:F1} fps={1 / Time.smoothDeltaTime:0} tgt={Sync.Targets.Current} eng={Sync.Targets.Engaged} seen={Sync.Targets.SeenAgo:0.0} {(nav && nav.enabled && nav.isOnNavMesh ? $"stop={nav.isStopped} path={nav.hasPath}/{nav.pathStatus} pend={nav.pathPending} left={nav.remainingDistance:0.0} des={nav.desiredVelocity.magnitude:0.00} vel={nav.velocity.magnitude:0.00} next={Vector3.Distance(nav.nextPosition, k.transform.position):0.00} goal={nav.destination:F1}".Replace(", ", ",") : "")} atk={an.GetBool("Attack")} clip={(an.GetCurrentAnimatorClipInfo(0).Length > 0 ? an.GetCurrentAnimatorClipInfo(0)[0].clip.name : "-")}/{(an.layerCount > 1 && an.GetCurrentAnimatorClipInfo(1).Length > 0 ? an.GetCurrentAnimatorClipInfo(1)[0].clip.name : "-")} stride=[{Sync.Stride.Debug}] radar={RadarDot()} bells={Sync.NunAudio.Debug}");
+            }
+            File.WriteAllLines(Path.Combine(BepInEx.Paths.BepInExRootPath, "pace.txt"), lines);
+        }
+
         void Awake()
         {
             var pid = System.Diagnostics.Process.GetCurrentProcess().Id;
@@ -197,6 +233,36 @@ namespace NunMP
                 case "hostnet": UI.LobbyMenu.HostDirect(); return "hosting";
                 case "mycode": return "code=" + (Net.Session.T?.Code ?? "-");
                 case "joinnet": UI.LobbyMenu.JoinDirect(arg); return "joining";
+                case "enums": { var eg = (NodeCanvas.StateMachines.FSM)Sync.NunSync.Fsm.graph; return string.Join("\n", eg.allNodes.SelectMany((nd, ni) => ParadoxNotion.Serialization.JSONSerializer.Serialize(typeof(NodeCanvas.Framework.Node), nd).Contains("SetEnum") ? new[] { $"[{ni}] {nd.name} " + string.Join(" ; ", System.Text.RegularExpressions.Regex.Matches(ParadoxNotion.Serialization.JSONSerializer.Serialize(typeof(NodeCanvas.Framework.Node), nd), "WaitRandom|SetEnum|\"(Walk|Run|RunQuick|Crawling)\"|\"_value\":\\{[^}]*\\}").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Value)) } : new string[0])); }
+                case "setrace":
+                    {
+                        float want = float.Parse(arg); var hp = Sync.PlayerSync.Local.transform.position; float got = 0; var bestP = hp; int mk = Sync.Pace.HerWays;
+                        for (int i = 0; i < 1500; i++)
+                        {
+                            var c2 = Random.insideUnitCircle * want; if (!UnityEngine.AI.NavMesh.SamplePosition(hp + new Vector3(c2.x, 0, c2.y), out var nh, 0.6f, mk)) continue;
+                            float dd = Vector3.Distance(nh.position, hp); if (dd <= got || !Sync.Pace.SheCan(nh.position, hp)) continue;
+                            if (Physics.Linecast(nh.position + Vector3.up * 1.5f, hp + Vector3.up * 1f, ~(1 << LayerMask.NameToLayer("Player")), QueryTriggerInteraction.Ignore)) continue;
+                            got = dd; bestP = nh.position;
+                        }
+                        if (got > 0) Sync.NunSync.Killer.GetComponent<UnityEngine.AI.NavMeshAgent>().Warp(bestP); return $"nun {got:0.0} m away at {bestP:F1}, me {hp:F1}";
+                    }
+                case "flee": fleeing = false; if (arg != "off") StartCoroutine(Flee(float.Parse(arg))); return "flee " + arg;
+                case "pacelog": StartCoroutine(PaceLog(float.Parse(arg))); return "logging";
+                case "toss": { var te = Sync.PlayerSync.Local.inventory.EquippedItem; if (!te) return "empty hands"; te.Throw(Sync.PlayerSync.Local.camera.transform.forward); return "threw " + te.name; }
+                case "row": StartCoroutine(Row(arg)); return "filming";
+                case "film":
+                    {
+                        var fa = arg.Split('|'); var v = fa[1].Split(' ').Select(float.Parse).ToArray(); if (!Sync.PlayerSync.Puppets.TryGetValue((byte)v[0], out var who)) return "nobody"; int W = 900, H = 700;
+                        var rig = new GameObject("film"); var fc = rig.AddComponent<Camera>(); fc.CopyFrom(Camera.main); fc.enabled = false; fc.fieldOfView = 40; fc.nearClipPlane = 0.05f; fc.cullingMask = ~(1 << LayerMask.NameToLayer("UI"));
+                        var mid = who.transform.position + Vector3.up * v[3]; rig.transform.position = mid + who.transform.rotation * Quaternion.Euler(0, v[1], 0) * Vector3.forward * v[2]; rig.transform.LookAt(mid);
+                        var li = rig.AddComponent<Light>(); li.type = LightType.Point; li.range = 12; li.intensity = 1.6f; var amb = RenderSettings.ambientLight; RenderSettings.ambientLight = Color.gray; bool fog = RenderSettings.fog; RenderSettings.fog = false;
+                        var rt = new RenderTexture(W, H, 24); fc.targetTexture = rt; fc.Render(); RenderSettings.ambientLight = amb; RenderSettings.fog = fog; var was = RenderTexture.active; RenderTexture.active = rt; var o2 = new Texture2D(W, H, TextureFormat.RGB24, false); o2.ReadPixels(new Rect(0, 0, W, H), 0, 0); RenderTexture.active = was;
+                        File.WriteAllBytes(fa[0], o2.EncodeToPNG()); Destroy(rig); rt.Release(); return who.Hand.Debug;
+                    }
+                case "ventin": GrannyClone.MessagesGranny.VentEnterExitEvent?.Invoke(arg == "on"); return "vent " + arg;
+                case "vents": return Sync.Vents.Debug;
+                case "grip": return string.Join("\n", Sync.PlayerSync.Puppets.Select(x => x.Key + ": " + x.Value.Hand.Debug)) + $"\nroom={Sync.Items.Space} throws={Sync.Grip.Throws}";
+                case "room": Sync.Rules.Space = byte.Parse(arg); if (Net.Session.IsHost) Net.Session.SendRoster(); return "room " + arg;
                 case "whistle": return Sync.Whistle.Blow() + $" blown={Sync.Whistle.Blown} heard={Sync.Whistle.Heard} | {Sync.Acoustics.Debug}";
                 case "acou": return Sync.Acoustics.Debug + $" steps={Sync.Puppet.Trodden}";
                 case "beds": { var l0 = Resources.FindObjectsOfTypeAll<GrannyClone.HideBedInteractable>().Where(b => b.gameObject.scene.IsValid()).ToArray(); return string.Join("\n", l0.Select((b, i) => $"{i} {b.name} {b.hidePt.position:F1} flipped={b.flipped}")); }

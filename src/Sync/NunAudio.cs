@@ -13,7 +13,7 @@ namespace NunMP.Sync
 
         static AudioSource[] Sources()
         {
-            if (srcs != null && srcs.All(s => s)) return srcs;
+            if (srcs != null && srcs.Length > 0 && srcs.All(s => s)) return srcs;
             var root = GameObject.Find("Characters/Killer Stuff new/Audio Follow Killer");
             srcs = root ? root.GetComponentsInChildren<AudioSource>(true).OrderBy(s => Plugin.Path_(s.transform)).ToArray() : new AudioSource[0];
             return srcs;
@@ -21,16 +21,32 @@ namespace NunMP.Sync
 
         static bool Personal(AudioSource s) => s.spatialBlend < 0.5f && s.transform.parent && s.transform.parent.name == "Chase";
 
-        static float nextFull; static int lastState;
+        static readonly System.Reflection.FieldInfo slider = HarmonyLib.AccessTools.Field(typeof(ControlsSettings), "_nunvolume"), hers = HarmonyLib.AccessTools.Field(typeof(NunController), "NunSounds");
+        static float Mine() => Mathf.Clamp01((float)slider.GetValue(null));
+        static HashSet<AudioSource> slid;
+        static bool Slid(AudioSource a)
+        {
+            if (slid == null) { slid = new HashSet<AudioSource>(); foreach (var c in Resources.FindObjectsOfTypeAll<NunController>()) if (c.gameObject.scene.IsValid() && hers.GetValue(c) is AudioSource[] l) slid.UnionWith(l); }
+            return slid.Contains(a);
+        }
+        static bool close;
+        static bool Mine(bool target)
+        {
+            var cam = Camera.main; var k = NunSync.Killer; if (target || !cam || !k) return target;
+            var d = cam.transform.position - k.transform.position; close = d.magnitude < (close ? 16f : 12f) && Mathf.Abs(d.y) < 4f; return close;
+        }
+
+        static float nextFull, nextLook; static int lastState;
+        public static string Debug => string.Join(",", Sources().Where(Personal).Select(a => $"{a.name}:{(a.isPlaying ? "on" : "off")}/{(a.mute ? "mute" : a.volume.ToString("0.00"))}")) + $" of {Sources().Length}";
 
         public static void Write(BinaryWriter w)
         {
             var s = Sources();
-            bool hostIsTarget = Targets.Current == Targets.LocalSlot;
+            bool mine = Mine(Targets.Current == Targets.LocalSlot);
             int state = 17;
             foreach (var a in s)
             {
-                if (Personal(a) && !NunMode.Active) a.mute = !hostIsTarget;
+                if (Personal(a) && !NunMode.Active) a.mute = !mine;
                 state = state * 31 + (a.isPlaying && a.clip ? a.clip.GetInstanceID() : 0);
             }
             if (state == lastState && Time.unscaledTime < nextFull) { w.Write((byte)0); return; }
@@ -42,7 +58,8 @@ namespace NunMP.Sync
                 bool on = a.isPlaying && a.clip;
                 w.Write((byte)(on ? 1 : 0));
                 if (!on) continue;
-                w.Write((byte)Mathf.RoundToInt(Mathf.Clamp01(a.volume) * 255));
+                float set = Mine();
+                w.Write((byte)Mathf.RoundToInt(Mathf.Clamp01(!Slid(a) ? a.volume : set > 0.001f ? a.volume / set : 1f) * 255));
                 w.Write(a.clip.name);
             }
         }
@@ -50,7 +67,8 @@ namespace NunMP.Sync
         public static void Read(BinaryReader r, bool iAmTarget)
         {
             var s = Sources();
-            int n = r.ReadByte();
+            int n = r.ReadByte(); bool mine = Mine(iAmTarget);
+            if (!NunMode.Active) foreach (var a in s) if (Personal(a)) a.mute = !mine;
             for (int i = 0; i < n; i++)
             {
                 bool playing = r.ReadByte() == 1;
@@ -59,8 +77,7 @@ namespace NunMP.Sync
                 if (i >= s.Length) continue;
                 var a = s[i];
                 if (NunMode.Active && Personal(a)) continue;
-                if (playing) a.volume = vol;
-                if (Personal(a)) a.mute = !iAmTarget;
+                if (playing) a.volume = Slid(a) ? vol * Mine() : vol;
                 if (playing && (!a.isPlaying || (a.clip ? a.clip.name : "") != clip))
                 {
                     if (clip.Length > 0 && (!a.clip || a.clip.name != clip)) { var c = Clip(clip); if (c) a.clip = c; }
@@ -72,11 +89,13 @@ namespace NunMP.Sync
 
         static AudioClip Clip(string name)
         {
-            if (clips.Count == 0) foreach (var c in Resources.FindObjectsOfTypeAll<AudioClip>()) clips[c.name] = c;
-            clips.TryGetValue(name, out var clip);
-            return clip;
+            if (clips.TryGetValue(name, out var clip) && clip) return clip;
+            if (Time.unscaledTime < nextLook) return null;
+            nextLook = Time.unscaledTime + 1f; clips.Clear();
+            foreach (var c in Resources.FindObjectsOfTypeAll<AudioClip>()) clips[c.name] = c;
+            return clips.TryGetValue(name, out clip) ? clip : null;
         }
 
-        public static void Reset() { srcs = null; lastState = 0; }
+        public static void Reset() { srcs = null; slid = null; lastState = 0; clips.Clear(); nextLook = 0; }
     }
 }

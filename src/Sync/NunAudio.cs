@@ -17,6 +17,7 @@ namespace NunMP.Sync
             if (srcs != null && srcs.Length > 0 && srcs.All(s => s)) return srcs;
             var root = GameObject.Find("Characters/Killer Stuff new/Audio Follow Killer");
             srcs = root ? root.GetComponentsInChildren<AudioSource>(true).OrderBy(s => Plugin.Path_(s.transform)).ToArray() : new AudioSource[0];
+            foreach (var a in srcs) Louder.On(a); foreach (var c in Resources.FindObjectsOfTypeAll<NunController>()) if (c.gameObject.scene.IsValid() && hers.GetValue(c) is AudioSource[] l) foreach (var a in l) Louder.On(a);
             return srcs;
         }
 
@@ -99,7 +100,7 @@ namespace NunMP.Sync
 
         public static void Tick()
         {
-            float dt = Time.unscaledDeltaTime;
+            float dt = Time.unscaledDeltaTime; if (GameFlow.InGame && NunSync.Killer) Sources();
             foreach (var k in heard) if (k.Key) k.Key.volume = Mathf.MoveTowards(k.Key.volume, k.Value, dt * 1.6f);
             if (NunMode.Active || Session.MySlot == NunSync.Driver) { wanted.Clear(); ending.Clear(); return; }
             foreach (var k in wanted) if (k.Key && !ending.ContainsKey(k.Key)) k.Key.volume = Mathf.MoveTowards(k.Key.volume, k.Value, dt * 4f);
@@ -140,6 +141,15 @@ namespace NunMP.Sync
         }
 
         public static void Reset() { srcs = null; slid = around = null; wanted.Clear(); ending.Clear(); heard.Clear(); lastState = 0; clips.Clear(); nextLook = 0; }
+    }
+
+    class Louder : MonoBehaviour
+    {
+        const float Gain = 1.26f;
+        public static void On(AudioSource a) { if (a && !a.GetComponent<Louder>()) a.gameObject.AddComponent<Louder>(); }
+        public static float Of(float x) { x *= Gain; float a = System.Math.Abs(x); return a <= 0.8f ? x : System.Math.Sign(x) * (0.8f + 0.2f * (float)System.Math.Tanh((a - 0.8f) / 0.2f)); }
+        static volatile float loudIn, loudOut; public static string Debug => $"on {Resources.FindObjectsOfTypeAll<Louder>().Length} sources, loudest in {loudIn:0.000} out {loudOut:0.000}, curve {Of(0.1f):0.000} {Of(0.5f):0.000} {Of(0.64f):0.000} {Of(1f):0.000} {Of(-1f):0.000}";
+        void OnAudioFilterRead(float[] d, int n) { for (int i = 0; i < d.Length; i++) if (d[i] != 0) { if (d[i] > loudIn) loudIn = d[i]; d[i] = Of(d[i]); if (d[i] > loudOut) loudOut = d[i]; } }
     }
 
     class Fader : MonoBehaviour

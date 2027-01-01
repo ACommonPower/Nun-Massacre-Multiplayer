@@ -200,8 +200,14 @@ namespace NunMP.Sync
                 facing = -Hands.Face(k); facing.y = 0; want = k.placeLockpickPt.position - facing.normalized * 0.46f - pos; want.y = 0;
                 if (want.magnitude > 2.2f) { k = null; want = Vector3.zero; }
             }
-            var was = shift; shift = Vector3.MoveTowards(shift, want, (cant ? 7f : k ? 1.7f : 0.6f + vel.magnitude) * dt); if (!cant) vel += (shift - was) / dt;
-            turned = cant ? 0 : Mathf.MoveTowards(turned, k ? 1 : 0, dt / 0.4f); Hand.Lock(k, (shift - want).magnitude < 0.2f);
+            Vector3 front = Vector3.zero, end = Vector3.zero; var h = cant || k ? null : Hands.Clock(Slot, pos, out front, out end);
+            if (h)
+            {
+                want = h.position + front * 0.37f - pos; want.y = 0;
+                if (want.magnitude > 2.2f) { h = null; want = Vector3.zero; } else facing = -front;
+            }
+            var was = shift; shift = Vector3.MoveTowards(shift, want, (cant ? 7f : k || h ? 1.7f : 0.6f + vel.magnitude) * dt); if (!cant) vel += (shift - was) / dt;
+            turned = cant ? 0 : Mathf.MoveTowards(turned, k || h ? 1 : 0, dt / 0.4f); Hand.Lock(k, (shift - want).magnitude < 0.2f); Hand.Dial(h, front, end, (shift - want).magnitude < 0.2f);
             if (turned > 0) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(facing), turned * turned * (3 - 2 * turned));
             if (shift != Vector3.zero) anim.transform.localPosition += transform.InverseTransformVector(shift);
         }
@@ -231,7 +237,7 @@ namespace NunMP.Sync
             EyeNow = Mathf.Lerp(EyeNow, Eye, ease); PitchNow = Mathf.LerpAngle(PitchNow, Pitch, ease);
             bool down = (Flags & PlayerFlags.Down) != 0;
             if (!anim.enabled) anim.enabled = true;
-            fallen = Mathf.MoveTowards(fallen, down ? 1 : 0, Time.deltaTime / 0.4f);
+            fallen = Mathf.MoveTowards(fallen, down || lying ? 1 : 0, Time.deltaTime / 0.4f);
             anim.transform.localRotation = Quaternion.Euler(84f * fallen * fallen, 0, 0); anim.transform.localPosition = new Vector3(0, 0.16f, -1.25f) * fallen;
             if (!Interp.Sample(out var pos, out var yaw, out var go)) return;
             var dt = Mathf.Max(Time.deltaTime, 1e-4f);
@@ -241,10 +247,11 @@ namespace NunMP.Sync
             transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0));
             Approach(pos, (Flags & (PlayerFlags.Hiding | PlayerFlags.Dead | PlayerFlags.Down)) != 0, dt);
             bool hidden = (Flags & (PlayerFlags.Hiding | PlayerFlags.Dead)) != 0;
-            if ((Flags & PlayerFlags.Hiding) != 0 && (Flags & PlayerFlags.Dead) == 0 && Beds.Mine && Beds.Of(pos) == Beds.Mine)
+            if ((Flags & PlayerFlags.Hiding) != 0 && (Flags & PlayerFlags.Dead) == 0 && Beds.Of(pos) is var bed && bed)
             {
-                Beds.Lie(this, out _, out lieRot); lying = true; hidden = false; vel = Vector3.zero; transform.rotation = lieRot; fallen = 1;
-                anim.transform.localRotation = Quaternion.Euler(87f, 0, 0); anim.transform.localPosition = new Vector3(0, 0.1f, -1.25f);
+                Beds.Lie(this, bed, out var aside, out lieRot); lying = true; hidden = false; vel = Vector3.zero; float u = fallen * fallen * (3 - 2 * fallen);
+                transform.rotation = Quaternion.Slerp(transform.rotation, lieRot, u); transform.position += aside * u;
+                anim.transform.localRotation = Quaternion.Euler(87f * u, 0, 0); anim.transform.localPosition = new Vector3(0, 0.1f, -1.25f) * u;
             }
             else lying = false;
             anim.gameObject.SetActive(!hidden && !LivesSync.EyesOf(this));
@@ -258,7 +265,7 @@ namespace NunMP.Sync
                 anim.SetBool("OnGround", true);
             }
             bool flash = (Flags & PlayerFlags.Light) != 0, lighter = (Flags & PlayerFlags.Lighter) != 0;
-            lamp.enabled = flash || lighter;
+            lamp.enabled = (flash || lighter) && !lying;
             if (flash) { lamp.type = LightType.Spot; lamp.range = 15; lamp.spotAngle = 50; lamp.intensity = 1.2f; lamp.color = Color.white; lamp.transform.localPosition = new Vector3(0.2f, 1.4f, 0.3f); lamp.transform.localRotation = Quaternion.Euler(Pitch, 0, 0); }
             else if (lighter) { lamp.type = LightType.Point; lamp.range = 3.5f; lamp.intensity = 0.9f; lamp.color = new Color(1f, 0.7f, 0.35f); lamp.transform.localPosition = new Vector3(0.25f, 1.2f, 0.35f); }
         }

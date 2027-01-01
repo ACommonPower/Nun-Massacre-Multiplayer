@@ -35,10 +35,10 @@ namespace NunMP.Sync
             var c = b.GetComponent<Collider>().bounds; var s = c.size.x < c.size.z ? Vector3.right : Vector3.forward; var o = b.exitPt.position - b.hidePt.position; o.y = 0;
             return Vector3.Dot(o, s) >= 0 ? s : -s;
         }
-        public static void Lie(Puppet p, out Vector3 at, out Quaternion rot)
+        const float Edge = 0.34f;
+        public static void Lie(Puppet p, HideBedInteractable b, out Vector3 aside, out Quaternion rot)
         {
-            var b = Of(p.transform.position); at = p.transform.position; rot = p.transform.rotation; if (!b) return;
-            var s = Side(b); var along = Vector3.Cross(s, Vector3.up); var mid = b.GetComponent<Collider>().bounds.center - b.hidePt.position; if (Vector3.Dot(mid, along) > 0) along = -along;
+            var s = Side(b); aside = b == mine && Hiding ? Vector3.zero : s * Mathf.Max(0, Edge - Vector3.Dot(p.transform.position - b.hidePt.position, s)); var along = Vector3.Cross(s, Vector3.up); var mid = b.GetComponent<Collider>().bounds.center - b.hidePt.position; if (Vector3.Dot(mid, along) > 0) along = -along;
             rot = Quaternion.LookRotation(along);
         }
 

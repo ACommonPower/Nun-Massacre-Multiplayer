@@ -1,5 +1,16 @@
 # Changes
 
+## 0.9.6
+
+- You see friends who hide under a bed. Before, they just disappeared.
+- Fixed: whoever poured the rubbing alcohol was stuck when somebody lit it too early. Now it can only be lit once they are done. The same goes for every other puzzle where you put something in.
+- You see your friends turn the hands of the grandfather clock.
+- Scenarios: one player who has unlocked it is enough, then the host can choose it for everybody. It stays locked in the others' own games. You can change it between rounds.
+- Watching the others is no longer pitch black.
+- The nun is a little louder.
+- Items keep their real size for everybody, in the hand and on the floor.
+- Short connection trouble no longer splits the group: you can be cut off for about 20 seconds and play on. Whoever was gone longer comes back into the round of the others. The screen says when the connection is bad.
+
 ## 0.9.5
 
 - New character: Hynkel.

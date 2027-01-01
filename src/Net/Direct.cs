@@ -73,7 +73,7 @@ namespace NunMP.Net
         enum T : byte { Ping = 1, Pong, Loose, Sure, Got, Pass, Who, Gone }
         public const int FirstPort = 27963, Ports = 6;
         const int Piece = 1100, Window = 64;
-        const double Alive = 6, Forgotten = 40, Broken = 75;
+        const double Alive = 6, Forgotten = 90, Broken = 120;
 
         class Way { public Ep ep; public double since, heard = -999, answered = -999, next, rtt = -1; }
         class Part { public uint seq; public byte[] d; public double sent = -1; public int tries; public bool twice; }

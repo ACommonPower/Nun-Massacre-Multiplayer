@@ -10,7 +10,7 @@ namespace NunMP.Net
     {
         Hello = 1, Welcome, Reject, Roster, Ping, Start, Bye, Pref,
         Player = 10, Nun, Event, Voice, Door,
-        Pong = 20, ToMenu, LeftGame, Rejoin, NewHost, Probe, Look, Log, Name,
+        Pong = 20, ToMenu, LeftGame, Rejoin, NewHost, Probe, Look, Log, Name, Has, Dropped,
     }
 
     public class Peer
@@ -24,19 +24,19 @@ namespace NunMP.Net
         public int Order;
         public int Nonce;
         public int Ping = -1;
-        public byte Hears; public float HearsAt = -99;
+        public byte Hears, Has; public float HearsAt = -99;
     }
 
     public static class Session
     {
-        public const string Version = "0.9.5";
+        public const string Version = "0.9.6";
         public const int MaxPlayers = 8;
-        const float Timeout = 15f, LoadingTimeout = 60f, ConnectTimeout = 25f, HostTimeout = 8f, ClaimStep = 4f;
+        const float Timeout = 25f, LoadingTimeout = 60f, ConnectTimeout = 25f, HostTimeout = 8f, AloneTimeout = 20f, ClaimStep = 4f;
 
         public static Transport T;
         public static byte MySlot, HostSlot;
         static int epoch, joinCount, nonce;
-        static float heardByOthers = -999, nextProbe;
+        static float heardByOthers = -999, othersAt = -999, asleep = -999, nextProbe;
         public static bool Connected;
         public static string Status = "offline";
         public static string Mode = "coop";
@@ -78,8 +78,8 @@ namespace NunMP.Net
         public static void StartHost(Transport t, string name)
         {
             Stop();
-            T = t; myName = Clean(name); MySlot = HostSlot = 0; Connected = true; epoch = 0; joinCount = 1;
-            Peers[0] = new Peer { Look = Sync.Characters.Mine, Id = t.SelfId, Who = Who, Slot = 0, Name = myName, LastHeard = Time.unscaledTime, Ping = 0 };
+            T = t; myName = Clean(name); MySlot = HostSlot = 0; Connected = true; epoch = 0; joinCount = 1; Sync.Scenarios.Enter();
+            Peers[0] = new Peer { Has = Sync.Scenarios.Mine, Look = Sync.Characters.Mine, Id = t.SelfId, Who = Who, Slot = 0, Name = myName, LastHeard = Time.unscaledTime, Ping = 0 };
             Status = "hosting";
             Plugin.Log.LogInfo("hosting via " + t.Describe);
         }
@@ -87,7 +87,7 @@ namespace NunMP.Net
         public static void StartClient(Transport t, string name)
         {
             Stop();
-            T = t; myName = Clean(name); Connected = false; epoch = 0; nonce = Guid.NewGuid().GetHashCode() | 1;
+            T = t; myName = Clean(name); Connected = false; epoch = 0; nonce = Guid.NewGuid().GetHashCode() | 1; Sync.Scenarios.Enter();
             Status = "connecting...";
             connectUntil = Time.unscaledTime + ConnectTimeout;
             Plugin.Log.LogInfo("connecting via " + t.Describe);
@@ -99,7 +99,7 @@ namespace NunMP.Net
             nextHello = Time.unscaledTime + 2f;
             if (T is SteamTransport) T.HostId = SteamLobby.HostId;
             if (T.HostId == 0) { if (T is DirectTransport) nextHello = 0; return; }
-            Raw(T.HostId, Msg.Hello, w => { w.Write(Version); w.Write(GameHash); w.Write(myName); w.Write(nonce); w.Write(Sync.Characters.Mine); w.Write(Who); }, true);
+            Raw(T.HostId, Msg.Hello, w => { w.Write(Version); w.Write(GameHash); w.Write(myName); w.Write(nonce); w.Write(Sync.Characters.Mine); w.Write(Who); w.Write(Sync.Scenarios.Mine); }, true);
         }
 
         static string Clean(string s)
@@ -134,8 +134,9 @@ namespace NunMP.Net
                 try { Broadcast(Msg.Bye, _ => { }, true); } catch (Exception e) { Plugin.Log.LogWarning("bye: " + e.Message); }
                 T = null;
                 t.Shutdown();
+                Sync.Scenarios.Leave();
             }
-            lastSeq.Clear(); said.Clear(); direct.Clear(); told = 0; heardByOthers = -999;
+            lastSeq.Clear(); said.Clear(); direct.Clear(); told = 0; heardByOthers = othersAt = asleep = -999; claim = default;
             Connected = false; Peers.Clear(); Status = "offline"; HostPlaying = false; GameStarted = false;
         }
 
@@ -243,6 +244,7 @@ namespace NunMP.Net
             if (T == null) return;
             var dt = Time.unscaledDeltaTime;
             if (dt > 0.5f) { foreach (var p in Peers.Values) p.LastHeard += dt; connectUntil += dt; }
+            if (dt > HostTimeout) asleep = Time.unscaledTime;
 
             T.Poll(SafeReceive);
             if (T == null) return;
@@ -270,18 +272,23 @@ namespace NunMP.Net
 
         static List<Peer> Line() => Peers.Values.Where(p => p.Slot != HostSlot && (!GameStarted && !HostPlaying || p.Playing)).OrderBy(p => p.Order).ToList();
 
+        static bool Alone(float now) => now - othersAt > 4f && !Peers.Keys.Any(s => s != MySlot && s != HostSlot && direct.TryGetValue(s, out var t) && now - t < 4f);
+        public static float Quiet => Connected && !IsHost && Peers.TryGetValue(HostSlot, out var h) ? Time.unscaledTime - h.LastHeard : 0;
+        public static string HostName => Peers.TryGetValue(HostSlot, out var h) ? h.Name : "the host";
+
         static void WatchHost(float now)
         {
             if (!Peers.TryGetValue(HostSlot, out var h)) return;
             float silent = now - h.LastHeard;
             if (silent < 3f) return;
+            if (claim.ep > epoch && now - claim.at < 15f && Peers.TryGetValue(claim.slot, out var c) && c.Id == claim.from) { Follow(claim.slot, claim.ep, false); return; }
             if (now >= nextProbe)
             {
                 nextProbe = now + 1f;
                 foreach (var p in Peers.Values) if (p.Slot != MySlot && p.Slot != HostSlot) Raw(p.Id, Msg.Probe, w => w.Write((byte)0), false, MySlot);
             }
             bool left = T is SteamTransport && SteamLobby.Lobby != CSteamIDNil && !SteamLobby.IsMember(h.Id);
-            float limit = left ? 3f : HostLimit;
+            float limit = left ? 3f : Alone(now) ? Mathf.Max(HostLimit, AloneTimeout) : HostLimit;
             if (silent < limit) return;
             if (now - heardByOthers < 4f) { if (silent > limit + Timeout) End("lost connection to the host"); return; }
             var line = Line(); int me = line.FindIndex(p => p.Slot == MySlot);
@@ -292,16 +299,16 @@ namespace NunMP.Net
 
         static void TakeOver(bool oldStays)
         {
-            byte old = HostSlot; Peers.TryGetValue(old, out var was);
+            byte old = HostSlot; Peers.TryGetValue(old, out var was); byte with = (byte)(Alone(Time.unscaledTime) ? 0 : Peers.Values.Count(p => p.Slot != MySlot && p.Slot != old && (!GameStarted || p.Playing)));
             Plugin.Log.LogInfo($"taking over from {was?.Name} (slot {old}{(oldStays ? ", still in the lobby" : "")})");
             epoch++;
             T.HostId = T.SelfId; HostSlot = MySlot; HostPlaying = GameStarted; Status = "hosting";
             joinCount = Peers.Values.Max(p => p.Order) + 1;
             foreach (var p in Peers.Values) p.LastHeard = Time.unscaledTime;
             Peers[MySlot].Ping = 0;
-            if (was != null) Raw(was.Id, Msg.NewHost, w => { w.Write(MySlot); w.Write(epoch); w.Write(oldStays); }, true, MySlot);
+            if (was != null) Raw(was.Id, Msg.NewHost, w => { w.Write(MySlot); w.Write(epoch); w.Write(oldStays); w.Write(with); }, true, MySlot);
             After(old, oldStays);
-            Broadcast(Msg.NewHost, w => { w.Write(MySlot); w.Write(epoch); w.Write(oldStays); }, true);
+            Broadcast(Msg.NewHost, w => { w.Write(MySlot); w.Write(epoch); w.Write(oldStays); w.Write(with); }, true);
             SendRoster();
             Repeat(was);
             SteamLobby.PublishHost();
@@ -348,7 +355,7 @@ namespace NunMP.Net
             var next = IsHost ? Line().FirstOrDefault(p => p.Playing) : null;
             if (next == null) return false;
             Plugin.Log.LogInfo("handing the game over to " + next.Name);
-            var b = Pack(Msg.NewHost, MySlot, w => { w.Write(next.Slot); w.Write(epoch + 1); w.Write(true); }, out var len);
+            var b = Pack(Msg.NewHost, MySlot, w => { w.Write(next.Slot); w.Write(epoch + 1); w.Write(true); w.Write(Agreed); }, out var len);
             foreach (var p in Peers.Values) if (p.Slot != MySlot) T.Send(p.Id, b, len, true);
             Peers[MySlot].Playing = false; GameStarted = false; HostPlaying = true;
             epoch++; T.HostId = next.Id; HostSlot = next.Slot; next.LastHeard = Time.unscaledTime; Status = "connected";
@@ -357,26 +364,38 @@ namespace NunMP.Net
             return true;
         }
 
+        const byte Agreed = 255; static (ulong from, byte slot, int ep, float at) claim;
+        static bool Keep(ulong from, int ep, byte with)
+        {
+            float now = Time.unscaledTime;
+            if (!IsHost || ep <= epoch || with == Agreed || now - asleep < 30f || with > Peers.Values.Count(p => p.Slot != MySlot && p.Id != from && now - p.LastHeard < 5f && (!GameStarted || p.Playing))) return false;
+            epoch = ep + 1; Plugin.Log.LogInfo("somebody was cut off and went on alone; calling them back");
+            Raw(from, Msg.NewHost, w => { w.Write(MySlot); w.Write(epoch); w.Write(false); w.Write(Agreed); }, true, MySlot);
+            SendRoster(); return true;
+        }
+
+        static void Back(ulong to, int ep)
+        {
+            Plugin.Log.LogWarning("the others went on without me; rejoining");
+            bool was = GameStarted;
+            Connected = false; GameStarted = false; T.HostId = to; Peers.Clear(); lastSeq.Clear(); epoch = ep; nonce = Guid.NewGuid().GetHashCode() | 1;
+            Status = "connecting..."; connectUntil = Time.unscaledTime + ConnectTimeout;
+            if (was) Sync.GameFlow.BackToMenu("Connection trouble - going back in");
+            SendHello();
+        }
+
         static void NewHost(ulong from, BinaryReader r)
         {
-            byte slot = r.ReadByte(); int ep = r.ReadInt32(); bool stays = r.ReadBoolean();
+            byte slot = r.ReadByte(); int ep = r.ReadInt32(); bool stays = r.ReadBoolean(); byte with = r.ReadByte();
             if (!Connected && !IsHost) return;
             Peers.TryGetValue(slot, out var p);
             bool handed = from == T.HostId && !IsHost && ep > epoch;
             bool claimed = p != null && p.Id == from || IsHost;
-            if (!handed && !claimed) return;
+            if (!handed && !claimed || Keep(from, ep, with)) return;
+            if (!handed && !stays && !IsHost && Quiet < 3f) { claim = (from, slot, ep, Time.unscaledTime); return; }
             if (ep < epoch || ep == epoch && !(IsHost && p != null && p.Order < Peers[MySlot].Order)) return;
             if (handed && slot == MySlot) { TakeOver(stays); return; }
-            if (IsHost && ep > epoch || p == null)
-            {
-                Plugin.Log.LogWarning("the others went on without me; rejoining");
-                bool was = GameStarted;
-                Connected = false; GameStarted = false; T.HostId = from; Peers.Clear(); lastSeq.Clear(); epoch = ep; nonce = Guid.NewGuid().GetHashCode() | 1;
-                Status = "connecting..."; connectUntil = Time.unscaledTime + ConnectTimeout;
-                if (was) Sync.GameFlow.BackToMenu("Connection trouble - going back in");
-                SendHello();
-                return;
-            }
+            if (IsHost && ep > epoch || p == null) { Back(from, ep); return; }
             Follow(slot, ep, stays);
         }
 
@@ -398,13 +417,14 @@ namespace NunMP.Net
                 var q = Peers.Values.FirstOrDefault(x => x.Id == from);
                 if (q == null) return;
                 if (r.ReadByte() == 0) { byte ans = (byte)(IsHost || Peers.TryGetValue(HostSlot, out var hh) && Time.unscaledTime - hh.LastHeard < 2.5f ? 2 : 1); Raw(from, Msg.Probe, w => w.Write(ans), false, MySlot); }
-                else if (d[2] == 2) heardByOthers = Time.unscaledTime;
+                else { othersAt = Time.unscaledTime; if (d[2] == 2) heardByOthers = Time.unscaledTime; }
                 return;
             }
             if (IsHost)
             {
                 if (m == Msg.Hello) { HostHello(from, r); return; }
                 var p = Peers.Values.FirstOrDefault(x => x.Id == from);
+                if (p == null && m == Msg.Ping) Raw(from, Msg.Dropped, _ => { }, false, MySlot);
                 if (p == null || p.Slot == MySlot) return;
                 p.LastHeard = Time.unscaledTime;
                 switch (m)
@@ -436,6 +456,7 @@ namespace NunMP.Net
                 }
                 else if (m == Msg.Door) { d[1] = p.Slot; foreach (var o in Peers.Values) if (o.Slot != MySlot && o.Slot != p.Slot) T.Send(o.Id, d, len, false); }
                 else if (m == Msg.Look) { p.Look = r.ReadByte(); SendRoster(); return; }
+                else if (m == Msg.Has) { p.Has = r.ReadByte(); SendRoster(); return; }
                 else if (m == Msg.Name) { Rename(p, Clean(r.ReadString())); return; }
                 else if (m != Msg.Voice && m != Msg.Pref && m != Msg.Event) return;
                 if (m == Msg.Event) Sync.Events.Incoming(p.Slot, seq, Payload(d, len)); else Dispatch(m, p.Slot, r);
@@ -462,6 +483,7 @@ namespace NunMP.Net
                 case Msg.Roster: ReadRoster(r); return;
                 case Msg.Ping: { var t = r.ReadSingle(); Raw(T.HostId, Msg.Pong, w => w.Write(t), false); return; }
                 case Msg.Pong: return;
+                case Msg.Dropped: if (Connected) Back(from, epoch); return;
                 case Msg.ToMenu: HostPlaying = false; if (GameStarted) { var end = r.ReadString(); GameStarted = false; Sync.GameFlow.BackToMenu(end); } return;
                 case Msg.Bye:
                     {
@@ -493,10 +515,10 @@ namespace NunMP.Net
             int n = r.ReadByte();
             for (int i = 0; i < n; i++)
             {
-                var p = new Peer { Slot = r.ReadByte(), Id = r.ReadUInt64(), Who = r.ReadUInt64(), Name = r.ReadString(), Playing = r.ReadBoolean(), Ping = r.ReadInt16(), Order = r.ReadInt32(), Look = r.ReadByte(), LastHeard = Time.unscaledTime };
+                var p = new Peer { Slot = r.ReadByte(), Id = r.ReadUInt64(), Who = r.ReadUInt64(), Name = r.ReadString(), Playing = r.ReadBoolean(), Ping = r.ReadInt16(), Order = r.ReadInt32(), Look = r.ReadByte(), Has = r.ReadByte(), LastHeard = Time.unscaledTime };
                 Peers[p.Slot] = p;
             }
-            HostPlaying = r.ReadBoolean();
+            epoch = Mathf.Max(epoch, r.ReadInt32()); HostPlaying = r.ReadBoolean();
             Mode = r.ReadString();
             Sync.Rules.Read(r);
             byte diff = r.ReadByte(), tex = r.ReadByte(), skin = r.ReadByte(); bool rnd = r.ReadBoolean();
@@ -513,6 +535,7 @@ namespace NunMP.Net
                 if (o.Slot != MySlot && (!Peers.TryGetValue(o.Slot, out var now) || now.Id != o.Id || (o.Playing && !now.Playing))) Gone(o.Slot);
         }
 
+        public static void Hear(Msg m, byte slot, byte[] d) => Dispatch(m, slot, new BinaryReader(new MemoryStream(d)));
         static void Dispatch(Msg m, byte slot, BinaryReader r)
         {
             if (!handlers.TryGetValue(m, out var hs)) return;
@@ -528,7 +551,7 @@ namespace NunMP.Net
         static void HostHello(ulong from, BinaryReader r)
         {
             string ver = r.ReadString(), hash = r.ReadString(), name = Clean(r.ReadString()); int non = r.ReadInt32(); byte look = r.ReadByte();
-            ulong person = ver == Version ? r.ReadUInt64() : 0;
+            ulong person = ver == Version ? r.ReadUInt64() : 0; byte has = ver == Version ? r.ReadByte() : (byte)0;
             var existing = Peers.Values.FirstOrDefault(x => x.Id == from);
             if (existing != null && existing.Nonce != non) { Drop(existing, "restarted"); existing = null; }
             if (existing != null)
@@ -544,7 +567,7 @@ namespace NunMP.Net
                 : GameStarted && Mode == Sync.NunMode.Id ? "a Play as Nun round is running - join when it's over" : null;
             if (why != null) { Raw(from, Msg.Reject, w => w.Write(why), true); return; }
             name = Unique(name, 255);
-            var p = new Peer { Id = from, Who = person, Slot = (byte)Enumerable.Range(0, MaxPlayers).First(s => !Peers.ContainsKey((byte)s)), Name = name, LastHeard = Time.unscaledTime, Playing = GameStarted, Look = look, Order = joinCount++, Nonce = non };
+            var p = new Peer { Id = from, Who = person, Slot = (byte)Enumerable.Range(0, MaxPlayers).First(s => !Peers.ContainsKey((byte)s)), Name = name, LastHeard = Time.unscaledTime, Playing = GameStarted, Look = look, Has = has, Order = joinCount++, Nonce = non };
             Peers[p.Slot] = p; lastSeq.Remove(p.Slot);
             UI.Hud.Feed(name + " joined");
             Welcome(p);
@@ -570,6 +593,11 @@ namespace NunMP.Net
             if (Peers.TryGetValue(MySlot, out var p)) p.Look = look;
             if (IsHost) SendRoster(); else if (T != null && Connected) Raw(T.HostId, Msg.Look, w => w.Write(look), true, MySlot);
         }
+        public static void SetHas(byte has)
+        {
+            if (!Connected || !Peers.TryGetValue(MySlot, out var p) || p.Has == has) return; p.Has = has;
+            if (IsHost) SendRoster(); else Raw(T.HostId, Msg.Has, w => w.Write(has), true, MySlot);
+        }
         public static void SendPref(byte value) { if (T != null && !IsHost && Connected) Raw(T.HostId, Msg.Pref, w => w.Write(value), true, MySlot); }
         public static void AskRejoin() { if (T != null && !IsHost && Connected) Raw(T.HostId, Msg.Rejoin, _ => { }, true, MySlot); }
         public static void SayLeftGame() { if (T != null && !IsHost && Connected) Raw(T.HostId, Msg.LeftGame, _ => { }, true, MySlot); }
@@ -582,8 +610,8 @@ namespace NunMP.Net
             Broadcast(Msg.Roster, w =>
             {
                 w.Write((byte)Peers.Count);
-                foreach (var p in Peers.Values) { w.Write(p.Slot); w.Write(p.Id); w.Write(p.Who); w.Write(p.Name); w.Write(p.Playing); w.Write((short)Mathf.Clamp(p.Ping, -1, 9999)); w.Write(p.Order); w.Write(p.Look); }
-                w.Write(GameStarted);
+                foreach (var p in Peers.Values) { w.Write(p.Slot); w.Write(p.Id); w.Write(p.Who); w.Write(p.Name); w.Write(p.Playing); w.Write((short)Mathf.Clamp(p.Ping, -1, 9999)); w.Write(p.Order); w.Write(p.Look); w.Write(p.Has); }
+                w.Write(epoch); w.Write(GameStarted);
                 w.Write(Mode);
                 Sync.Rules.Write(w);
                 w.Write((byte)DifficultyController.CurrentDifficulty); w.Write((byte)TextureSwapper.CurrentID); w.Write((byte)SkinSwapper.CurrentID); w.Write(RandomizeItemLocationsMode.RandomModeEnabled);

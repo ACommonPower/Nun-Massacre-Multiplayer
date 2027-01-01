@@ -26,10 +26,16 @@ namespace NunMP.Sync
             var it = WorldSync.Find<ItemInteractable>(id); if (it) Make(it);
         }
         void Drop() { if (prop) Object.Destroy(prop); prop = null; }
-        public void Hide() { if (prop) prop.SetActive(false); hold = reach = pipe = work = 0; door = null; blown = 99; Free(); }
+        public void Hide() { if (prop) prop.SetActive(false); hold = reach = pipe = work = wind = 0; door = null; dial = null; blown = 99; Free(); }
         public bool Piping => blown < Raise + tune;
         public void Blow(float[] loud, float length) { beat = loud; tune = length; blown = 0; }
-        public bool AtLock => door; public bool Busy => door || work > 0;
+        public bool AtLock => door; public bool Busy => door || work > 0 || dial || wind > 0;
+        Transform dial; bool near; float wind; Vector3 tip, rim, front = Vector3.back;
+        public void Dial(Transform hand, Vector3 outward, Vector3 end, bool close)
+        {
+            bool first = !dial && wind <= 0; dial = hand; near = hand && close; if (!hand) return;
+            front = outward; tip = first ? end : Vector3.Lerp(tip, end, 1 - Mathf.Exp(-16f * Time.deltaTime)); rim = hand.position;
+        }
         public void Lock(PickLock k, bool near)
         {
             door = k; there = k && near; if (!k) return;
@@ -57,7 +63,7 @@ namespace NunMP.Sync
                 if (ok) parts.Add(r);
             }
             if (parts.Count == 0) return;
-            prop = new GameObject("held"); prop.transform.localScale = it.InitialScale.sqrMagnitude > 0 ? it.InitialScale : root.localScale;
+            prop = new GameObject("held"); prop.transform.localScale = Items.Size(it);
             var look = p.GetComponentInChildren<SkinnedMeshRenderer>(true); int layer = look ? look.gameObject.layer : 0;
             var min = Vector3.one * 1e9f; var max = -min; var toRoot = root.worldToLocalMatrix;
             foreach (var r in parts)
@@ -87,7 +93,7 @@ namespace NunMP.Sync
             if (of != a) { of = a; if (!a.isHuman) return; right = Limb(a, true); left = Limb(a, false); chest = a.GetBoneTransform(HumanBodyBones.Chest); skull = a.GetBoneTransform(HumanBodyBones.Head); }
             if (right != null) Carry(flat, low, dt);
             if (left != null && left.whole && skull) Pipe(flat, dt);
-            if (left != null && right != null && left.whole && right.whole && skull) Work(flat, dt);
+            if (left != null && right != null && left.whole && right.whole && skull) { Work(flat, dt); Wind(flat, dt); }
         }
 
         void Carry(bool flat, bool low, float dt)
@@ -146,6 +152,22 @@ namespace NunMP.Sync
             var eye = skull.rotation * Vector3.forward; skull.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(eye, Vector3.RotateTowards(eye, pin - skull.position, 0.9f, 0)), 0.75f * w) * skull.rotation;
             Pinch(right, pin + q * new Vector3(0.05f, -0.07f, -0.11f) * back, roll * q * new Vector3(-0.41f, 0.71f, 0.58f).normalized, roll * q * new Vector3(-0.76f, -0.61f, 0.21f), q * new Vector3(0.75f, -1f, -0.15f), w);
             Pinch(left, bar, q * new Vector3(0.23f, 0.42f, 0.88f).normalized, q * new Vector3(0.89f, -0.45f, -0.02f), q * new Vector3(-0.75f, -1f, -0.1f), w * (1 - pipe));
+        }
+        void Wind(bool flat, float dt)
+        {
+            wind = Mathf.MoveTowards(wind, near && !flat ? 1 : 0, dt / 0.35f); if (wind <= 0) return;
+            float w = wind * wind * (3 - 2 * wind); var q = Quaternion.LookRotation(-front, Vector3.up);
+            var eye = skull.rotation * Vector3.forward; skull.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(eye, Vector3.RotateTowards(eye, (tip + rim) / 2 - skull.position, 0.9f, 0)), 0.8f * w) * skull.rotation;
+            Pinch(right, tip + front * 0.012f, q * new Vector3(-0.3f, 0.5f, 0.8f).normalized, q * new Vector3(-0.7f, -0.6f, 0.2f), q * new Vector3(0.8f, -1f, -0.2f), w);
+            Rest(left, rim + q * new Vector3(-0.2f, -0.34f, -0.02f), q * new Vector3(0.15f, 1f, 0.12f).normalized, q * Vector3.forward, q * new Vector3(-0.8f, -1f, -0.3f), w * (1 - pipe));
+        }
+        static void Rest(Arm m, Vector3 to, Vector3 f, Vector3 n, Vector3 pole, float w)
+        {
+            if (w <= 0) return; n = (n - f * Vector3.Dot(n, f)).normalized; Quaternion u0 = m.up.rotation, f0 = m.fore.rotation, h0 = m.hand.rotation;
+            for (int i = 1; i < 5; i++) for (int j = 0; j < 3; j++) { var b = m.fingers[i][j]; b.localRotation = Quaternion.Slerp(b.localRotation, Quaternion.identity, w); }
+            Face(m, f, n); Fold(m, to - (m.fingers[2][0].position - m.hand.position), pole); Face(m, f, n);
+            var u1 = m.up.rotation; var f1 = m.fore.rotation; var h1 = m.hand.rotation;
+            m.up.rotation = Quaternion.Slerp(u0, u1, w); m.fore.rotation = Quaternion.Slerp(f0, f1, w); m.hand.rotation = Quaternion.Slerp(h0, h1, w);
         }
         static Vector3 End(Arm m, int i) => m.fingers[i][2].position + (m.fingers[i][2].position - m.fingers[i][1].position) * 0.9f;
         static void Pinch(Arm m, Vector3 to, Vector3 f, Vector3 n, Vector3 pole, float w)

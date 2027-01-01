@@ -28,7 +28,7 @@ macOS shows this for apps that are not registered with Apple. Only open an insta
 
 **Or install with Terminal** (Mac, without *Open Anyway*): open Terminal, paste this line and press Return.
 ```bash
-cd "$(mktemp -d)" && curl -fL -o nun.zip https://github.com/ACommonPower/Nun-Massacre-Multiplayer/releases/download/v0.9.5/Nun.Massacre.Multiplayer.0.9.5.Mac.zip && ditto -x -k nun.zip . && bash */Install.app/Contents/Resources/install.sh
+cd "$(mktemp -d)" && curl -fL -o nun.zip https://github.com/ACommonPower/Nun-Massacre-Multiplayer/releases/download/v0.9.6/Nun.Massacre.Multiplayer.0.9.6.Mac.zip && ditto -x -k nun.zip . && bash */Install.app/Contents/Resources/install.sh
 ```
 
 ![The installer](docs/installer.png)
@@ -60,14 +60,15 @@ If that fails too, let somebody else host, or open UDP port 27963 in the host's 
 
 **Together**
 - Doors, locks, puzzles, items, lights and endings are shared. When one of you reaches an ending, everybody gets it.
-- Two of you fit under one bed. If she flips it, the one she isn't after gets out.
+- Two of you fit under one bed, and you see who hides there. If she flips it, the one she isn't after gets out.
 - Walls, floors and closed doors muffle voices, steps and the sounds of the house. You hear a friend through the doorway, not through the wall. Rooms echo. You hear yourself only as that echo.
 - One lighter per player, right where the game's own lighter is.
 - Beaten down, you can crawl, and a friend can help you up. If nobody comes you are out and watch the others.
 - A life is only lost once everyone is caught. Then you all start again: two more tries, none on Extreme.
 - Barbed wire and the acid vent only hit the player who fell in.
 - Someone leaves: their items stay where they were. The host leaves: the player who joined first takes over.
-- You see what your friends are holding, and see them throw it and whistle.
+- You see what your friends are holding, and see them throw it, whistle, pick locks and turn the clock.
+- Scenarios: if one of you has unlocked it, all of you can play it.
 - Thirteen characters. Names and characters are never used twice.
 - Players connect directly to each other, encrypted. If two of them can't reach each other, another player passes the data on.
 

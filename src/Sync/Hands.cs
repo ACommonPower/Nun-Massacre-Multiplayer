@@ -30,7 +30,7 @@ namespace NunMP.Sync
 
         public static void Init()
         {
-            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, _) => { theirs.Clear(); mine.Clear(); leave.Clear(); kinds.Clear(); watched.Clear(); turns.Clear(); ready = false; };
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, _) => { theirs.Clear(); mine.Clear(); leave.Clear(); kinds.Clear(); watched.Clear(); turns.Clear(); ends.Clear(); ready = false; };
             Session.On(Msg.Event, (slot, r) =>
             {
                 var ev = r.ReadByte();
@@ -84,7 +84,7 @@ namespace NunMP.Sync
         public static float Axis(Rewired.Player p, string name) => !Rules.AutoPick ? p.GetAxis(name) : ready && name == "Move Horizontal" ? 1f : 0f;
 
         static GameObject Of(Task t) => t.ownerSystem?.agent ? t.ownerSystem.agent.gameObject : null;
-        static bool Kind(GameObject go)
+        public static bool Kind(GameObject go)
         {
             if (kinds.TryGetValue(go, out var k)) return k;
             var o = go.GetComponent<GraphOwner>();
@@ -110,7 +110,7 @@ namespace NunMP.Sync
             return false;
         }
 
-        static bool Idle(GameObject go) => !go.GetComponent<PickLock>() && go.GetComponent<GraphOwner>()?.graph is NodeCanvas.StateMachines.FSM f && f.currentState != null && f.currentState == f.primeNode;
+        public static bool Idle(GameObject go) => !go.GetComponent<PickLock>() && go.GetComponent<GraphOwner>()?.graph is NodeCanvas.StateMachines.FSM f && f.currentState != null && f.currentState == f.primeNode;
 
         static void GiveWay()
         {
@@ -152,7 +152,7 @@ namespace NunMP.Sync
 
         void Update()
         {
-            if (GameFlow.InGame) Picking();
+            if (GameFlow.InGame) { Picking(); Winding(); }
             if (mine.Count > 0) foreach (var kv in mine.ToList()) if (!kv.Key || Time.time - kv.Value.t > 1.5f && Idle(kv.Key)) { mine.Remove(kv.Key); if (kv.Key) leave.Remove(kv.Key); }
             if (!Session.IsHost || theirs.Count == 0 || !GameFlow.InGame || Events.CatchingUp) return;
             foreach (var kv in theirs.ToList())
@@ -212,11 +212,42 @@ namespace NunMP.Sync
             }
         }
 
+        static readonly Dictionary<Transform, Vector3> ends = new Dictionary<Transform, Vector3>();
+        public static Transform Clock(byte slot, Vector3 from, out Vector3 outward, out Vector3 end)
+        {
+            outward = end = Vector3.zero;
+            foreach (var c in watched)
+            {
+                var go = Of(c); var h = c.MinutesHand.value; if (!go || !h || !h.gameObject.activeInHierarchy || leave.ContainsKey(go) || !theirs.TryGetValue(go, out var u) || u.slot != slot) continue;
+                outward = h.forward; outward.y = 0; outward.Normalize(); if (Vector3.Dot(outward, from - h.position) < 0) outward = -outward;
+                end = h.TransformPoint(End(h)); return h;
+            }
+            return null;
+        }
+        static Vector3 End(Transform h)
+        {
+            if (ends.TryGetValue(h, out var e)) return e; float far = 0;
+            foreach (var f in h.GetComponentsInChildren<MeshFilter>())
+            {
+                if (!f.sharedMesh) continue; var m = h.worldToLocalMatrix * f.transform.localToWorldMatrix; var b = f.sharedMesh.bounds;
+                for (int i = 0; i < 6; i++) { var d = Vector3.zero; d[i / 2] = (i & 1) * 2 - 1; var p = m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, d)); float l = new Vector2(p.x, p.y).sqrMagnitude; if (l > far) { far = l; e = p; } }
+            }
+            return ends[h] = new Vector3(e.x * 0.7f, e.y * 0.7f, e.z);
+        }
+        static void Winding()
+        {
+            float ease = 1 - Mathf.Exp(-14f * Time.deltaTime);
+            foreach (var c in watched) if (Of(c) is GameObject go && go && theirs.ContainsKey(go) && !leave.ContainsKey(go)) Point(c, ease);
+        }
+        static void Point(ClockTurn c, float ease)
+        {
+            Transform m = c.MinutesHand.value, h = c.HoursHand.value; if (!m || !h) return;
+            m.localEulerAngles = new Vector3(0f, 0f, Mathf.LerpAngle(m.localEulerAngles.z, 6f * c.minutes, ease)); h.localEulerAngles = new Vector3(0f, 0f, Mathf.LerpAngle(h.localEulerAngles.z, 30f * c.hour + 0.5f * c.minutes, ease));
+        }
         static void Turn(ClockTurn c, Out x, bool sound)
         {
             bool moved = c.hour != x.hour || c.minutes != x.minutes; c.hour = x.hour; c.minutes = c.cachedMinutes = x.minutes;
-            c.MinutesHand.value.localEulerAngles = new Vector3(0f, 0f, 6f * x.minutes);
-            c.HoursHand.value.localEulerAngles = new Vector3(0f, 0f, 30f * x.hour + 0.5f * x.minutes);
+            if (!sound) Point(c, 1);
             if (sound && moved && !c.WindupAudio.value.isPlaying) c.WindupAudio.value.Play();
         }
 

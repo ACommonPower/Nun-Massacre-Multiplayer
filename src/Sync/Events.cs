@@ -79,7 +79,7 @@ namespace NunMP.Sync
             Record(slot, seq, d);
             if (!Session.GameStarted) return;
             if (!ready) { waiting.Enqueue(new Rec { slot = slot, d = d }); return; }
-            Session.DispatchEvent(slot, d);
+            if (!Busy.Hold(slot, d)) Session.DispatchEvent(slot, d);
         }
 
         public static void Tick()

@@ -27,7 +27,15 @@ namespace NunMP
             var a = arg.Split('|'); int was = Sync.Grip.Throws; float end = Time.time + 6f; while (Sync.Grip.Throws == was && Time.time < end) yield return null;
             for (int i = 0; i < 6; i++) { yield return new WaitForEndOfFrame(); Run("film " + a[0] + i + ".png|" + a[1]); yield return null; if (i > 2) yield return new WaitForSeconds(0.06f); }
         }
-        static bool fleeing;
+        static bool fleeing; static float[] ghost;
+        static System.Collections.IEnumerator Ghost()
+        {
+            while (ghost != null)
+            {
+                var m = new MemoryStream(); var w = new BinaryWriter(m); w.Write(Time.unscaledTime); for (int i = 0; i < 4; i++) w.Write(ghost[i]); w.Write(ghost.Length > 6 ? ghost[6] : 0f); w.Write((ushort)ghost[4]); w.Write((byte)(ghost[5] * 100)); w.Write((byte)0); w.Write((byte)0);
+                Net.Session.Hear(Net.Msg.Player, 1, m.ToArray()); yield return new WaitForSecondsRealtime(0.05f);
+            }
+        }
         static System.Collections.IEnumerator Flee(float speed)
         {
             yield return null; fleeing = true; var me = Sync.PlayerSync.Local; var path = new UnityEngine.AI.NavMeshPath(); int mask = Sync.Pace.HerWays;
@@ -289,6 +297,23 @@ namespace NunMP
                 case "host":Net.Session.StartHost(new Net.UdpTransport(true), "host"); return Net.Session.Status;
                 case "join": Net.Session.StartClient(arg == "" ? new Net.UdpTransport(false) : new Net.UdpTransport(false) { HostId = ulong.Parse(arg) }, "client"); return Net.Session.Status;
                 case "pickup": { var it = FindObjectsOfType<GrannyClone.ItemInteractable>().Where(i => i.name.Contains(arg)).OrderBy(i => Vector3.Distance(i.transform.position, Sync.PlayerSync.Local.transform.position)).FirstOrDefault(); if (!it) return "none"; it.Interact(); return "took " + it.name; }
+                case "ghost": if (arg == "off") { ghost = null; return "gone"; } { var gs = arg.Split(' ').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); bool had = ghost != null; ghost = gs; if (!had) { if (!Net.Session.Peers.ContainsKey(1)) Net.Session.Peers[1] = new Net.Peer { Id = 1, Slot = 1, Order = 91, LastHeard = 1e9f, Name = "Ghost" }; Net.Session.Peers[1].Playing = true; StartCoroutine(Ghost()); } return "ghost " + arg; }
+                case "ghostuse": { var gu = arg.Split('|'); var si = Resources.FindObjectsOfTypeAll<StateInteractable>().FirstOrDefault(x => x.gameObject.scene.IsValid() && Plugin.Path_(x.transform).EndsWith(gu[0])); if (!si) return "none"; var gm = new MemoryStream(); var gw = new BinaryWriter(gm); gw.Write((byte)Sync.WEv.StateChange); gw.Write(Sync.WorldSync.Id(si)); gw.Write(int.Parse(gu[1])); var gi = gu.Length > 2 ? Resources.FindObjectsOfTypeAll<ItemInteractable>().Where(i => i.gameObject.scene.IsValid() && i.name == gu[2]).OrderBy(i => i.gameObject.activeInHierarchy ? 0 : 1).FirstOrDefault() : null; gw.Write(gi ? Sync.WorldSync.Id(gi) ?? "" : ""); Sync.Events.Incoming(1, 0, gm.ToArray()); return "used " + Sync.WorldSync.Id(si) + " at " + si.transform.position.ToString("F2"); }
+                case "ghostturn": { var gu = arg.Split('|'); var si = Resources.FindObjectsOfTypeAll<StateInteractable>().First(x => x.gameObject.scene.IsValid() && Plugin.Path_(x.transform).EndsWith(gu[0])); var gm = new MemoryStream(); var gw = new BinaryWriter(gm); gw.Write((byte)64); gw.Write(Sync.WorldSync.Id(si)); gw.Write(int.Parse(gu[1])); gw.Write(float.Parse(gu[2], System.Globalization.CultureInfo.InvariantCulture)); Net.Session.DispatchEvent(1, gm.ToArray()); return "turned"; }
+                case "look3":
+                    {
+                        var sa = arg.Split('|'); Vector3 V(string s) { var q = s.Split(' ').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); return new Vector3(q[0], q[1], q[2]); }
+                        var rig = new GameObject("shot"); var fc = rig.AddComponent<Camera>(); fc.CopyFrom(Camera.main); fc.enabled = false; fc.nearClipPlane = 0.03f; fc.fieldOfView = 60; fc.cullingMask = ~(1 << LayerMask.NameToLayer("UI")); rig.transform.position = V(sa[1]); rig.transform.LookAt(V(sa[2])); float am = sa.Length > 3 ? float.Parse(sa[3], System.Globalization.CultureInfo.InvariantCulture) : 0;
+                        var amb = RenderSettings.ambientLight; if (am > 0) { RenderSettings.ambientLight = Color.white * am; var li = rig.AddComponent<Light>(); li.type = LightType.Point; li.range = 9; li.intensity = am * 2; }
+                        var rt = new RenderTexture(900, 640, 24); fc.targetTexture = rt; fc.Render(); RenderSettings.ambientLight = amb; var was = RenderTexture.active; RenderTexture.active = rt; var o2 = new Texture2D(900, 640, TextureFormat.RGB24, false); o2.ReadPixels(new Rect(0, 0, 900, 640), 0, 0); RenderTexture.active = was;
+                        File.WriteAllBytes(sa[0], o2.EncodeToPNG()); Destroy(rig); rt.Release(); Destroy(o2); return "shot";
+                    }
+                case "sizes": return string.Join("\n", Resources.FindObjectsOfTypeAll<ItemInteractable>().Where(i => i.gameObject.scene.IsValid()).OrderBy(i => Plugin.Path_(i.transform)).Select(i => $"{Plugin.Path_(i.transform)}|on={i.gameObject.activeInHierarchy}|size={Sync.Items.Size(i):F4}|now={i.transform.localScale:F4}|world={i.transform.lossyScale:F4}|noted={i.InitialScale:F4}|set={i.InitialScale_Override:F4}"));
+                case "scenarios": return Sync.Scenarios.Debug + " saves=" + Application.persistentDataPath;
+                case "unlock": { var ua = arg.Split(' '); if (!Application.persistentDataPath.Contains("test")) return "only in a test copy"; MyPlayerPrefs.SetBool(ua[0] + "_unlocked", ua[1] == "on"); return arg; }
+                case "eyes": { var ec = Camera.main; var rt = new RenderTexture(800, 600, 24); var old = ec.targetTexture; ec.targetTexture = rt; ec.Render(); ec.targetTexture = old; var was = RenderTexture.active; RenderTexture.active = rt; var o2 = new Texture2D(800, 600, TextureFormat.RGB24, false); o2.ReadPixels(new Rect(0, 0, 800, 600), 0, 0); RenderTexture.active = was; File.WriteAllBytes(arg, o2.EncodeToPNG()); float sum = 0; var px = o2.GetPixels32(); foreach (var q in px) sum += q.r + q.g + q.b; rt.Release(); Destroy(o2); return $"seen brightness={sum / px.Length / 3:0.0} spectating={Sync.LivesSync.Spectating} ambient={RenderSettings.ambientLight}"; }
+                case "nunloud": if (arg == "test") { StartCoroutine(Lab.Nun()); return "measuring"; } return Sync.Louder.Debug + " " + Lab.Result;
+                case "busy": return Sync.Busy.Debug;
                 case "scenario": TextureSwapper.CurrentID = (TextureSwapID)int.Parse(arg); return "scenario " + TextureSwapper.CurrentID;
                 case "random": RandomizeItemLocationsMode.RandomModeEnabled = arg == "on"; return "random " + arg;
                 case "start": Sync.GameFlow.HostStart(); return "starting";

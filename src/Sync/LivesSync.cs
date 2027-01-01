@@ -127,7 +127,7 @@ namespace NunMP.Sync
             Plugin.Log.LogInfo($"everyone was caught: next try, {Pool} left");
             Out.Clear(); outIds.Clear(); SpectateWhenReady = false;
             if (Events.CatchingUp || NunMode.IAmNun || !Spectating || Ended) return;
-            Spectating = false; watched = null;
+            Spectating = false; watched = null; Moon.Off();
             if (eyes) { eyes.localPosition = eyesAt; eyes.localRotation = eyesTurn; } eyes = null;
             foreach (var l in dark) if (l && PlayerSync.Local && l.transform.IsChildOf(PlayerSync.Local.transform)) l.enabled = true; dark.Clear();
             var ls = LivesSystem.instance; if (!ls || !ls.health) return;
@@ -184,11 +184,12 @@ namespace NunMP.Sync
         public static bool EyesOf(Puppet p) => Spectating && watched == p;
         void LateUpdate()
         {
-            if (!Spectating || !GameFlow.InGame) { watched = null; return; }
+            if (!Spectating || !GameFlow.InGame) { watched = null; Moon.Off(); return; }
             var alive = PlayerSync.Puppets.Values.Where(p => p && (p.Flags & PlayerFlags.Dead) == 0 && !Out.Contains(p.Slot)).OrderBy(p => p.Slot).ToList();
             var cam = Camera.main;
             watched = alive.Count == 0 ? null : alive[watch % alive.Count];
             if (!watched || !cam) return;
+            Moon.Over(cam);
             if (PlayerSync.Local) foreach (var l in PlayerSync.Local.GetComponentsInChildren<Light>()) if (l.enabled) { dark.Add(l); l.enabled = false; }
             cam.transform.SetPositionAndRotation(watched.transform.position + Vector3.up * watched.EyeNow, Quaternion.Euler(watched.PitchNow, watched.transform.eulerAngles.y, 0));
         }
@@ -205,6 +206,7 @@ namespace NunMP.Sync
                 UI.Hud.Center(banner, y, true);
             }
             if (Events.CatchingUp) UI.Hud.Center("CATCHING UP WITH THE OTHERS...", UI.Hud.H * 0.5f, true);
+            else if (GameFlow.InGame && !Ended && Session.Quiet > 4f) UI.Hud.Center("CONNECTION TROUBLE - WAITING FOR " + Session.HostName, UI.Hud.H * 0.5f, false);
             if (!Spectating || !watched || UI.LobbyMenu.Open) return;
             if (Session.Peers.TryGetValue(watched.Slot, out var wp)) UI.Hud.Center("WATCHING " + wp.Name.ToUpperInvariant(), UI.Hud.H - 72, false);
             UI.Hud.Center("YOU WERE CAUGHT - CLICK TO WATCH SOMEONE ELSE", UI.Hud.H - 50, false);

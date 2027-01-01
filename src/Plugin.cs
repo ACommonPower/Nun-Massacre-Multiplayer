@@ -50,6 +50,7 @@ namespace NunMP
             Sync.DoorSync.Init();
             Sync.Beds.Init();
             Sync.Hands.Init();
+            Sync.Busy.Init();
             Sync.NunMode.Init();
             gameObject.AddComponent<Sync.NunMode>();
             gameObject.AddComponent<Sync.NunPlayer>();
@@ -84,6 +85,8 @@ namespace NunMP
             Sync.Events.Tick();
             Sync.Items.Tick();
             Sync.GameFlow.Tick();
+            Sync.Scenarios.Tick();
+            Sync.Busy.Tick();
         }
 
         void OnApplicationQuit() { Net.Session.Stop(); Net.Router.Closing?.Wait(600); }

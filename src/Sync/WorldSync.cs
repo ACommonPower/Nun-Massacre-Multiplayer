@@ -216,7 +216,7 @@ namespace NunMP.Sync
                     {
                         var name = r.ReadString();
                         var o = Get<GraphOwner>(id);
-                        if (o) { Hands.Heard(o.gameObject, name); Mark(o.gameObject); o.SendEvent(name); }
+                        if (o) { Hands.Heard(o.gameObject, name); Mark(o.gameObject); Busy.From(o.gameObject, slot); o.SendEvent(name); }
                         Plugin.Log.LogInfo($"remote fsm event {name} -> {id} {(o ? "" : "(missing)")}");
                         break;
                     }
@@ -237,7 +237,7 @@ namespace NunMP.Sync
                                 var ucol = used.GetComponent<Collider>(); if (ucol) ucol.enabled = false;
                                 si.ItemUsed = used;
                             }
-                            Mark(si.gameObject); si.StateChange(idx);
+                            Mark(si.gameObject); Busy.From(si.gameObject, slot); si.StateChange(idx);
                         }
                         Plugin.Log.LogInfo($"remote state {idx} -> {id} {(si ? "" : "(missing)")}");
                         break;
@@ -331,6 +331,7 @@ namespace NunMP.Sync
                     bool touchesMe = ag && me && Mine(ag, me) || ParamsTouch(__instance, me);
                     if (touchesMe || PlayerTasks.IsMatch(__instance.GetType().FullName))
                     {
+                        if (__instance is GrannyClone.Tasks.PlayerStateChange to) Busy.Theirs(owner, to.newState);
                         __result = Status.Success;
                         return false;
                     }
@@ -368,13 +369,13 @@ namespace NunMP.Sync
         [HarmonyPatch(typeof(StateInteractable), nameof(StateInteractable.Interact))]
         static class InteractGate
         {
-            static void Prefix(out KeyValuePair<ItemInteractable, string> __state)
+            static bool Prefix(StateInteractable __instance, out KeyValuePair<ItemInteractable, string> __state)
             {
-                interacting++; ItemInteractable held = null; __state = default;
+                interacting++; ItemInteractable held = null; __state = default; if (!Applying && Busy.Blocked(__instance.gameObject)) return false;
                 if (GameFlow.InGame) MessagesGranny.ItemPlayerIsHoldingCallbackEvent?.Invoke(i => held = i);
-                if (!held || !held.name.StartsWith("Lighter Item MP")) return;
+                if (!held || !held.name.StartsWith("Lighter Item MP")) return true;
                 __state = new KeyValuePair<ItemInteractable, string>(held, held.name);
-                held.name = "Lighter Item";
+                held.name = "Lighter Item"; return true;
             }
             static void Finalizer(KeyValuePair<ItemInteractable, string> __state) { interacting--; if (__state.Key) __state.Key.name = __state.Value; }
         }

@@ -33,6 +33,17 @@ namespace NunMP
             void OnAudioFilterRead(float[] d, int channels) { foreach (var x in d) { Sum += x * x; Peak = Mathf.Max(Peak, Mathf.Abs(x)); } N += d.Length; Runs++; System.Array.Clear(d, 0, d.Length); }
         }
         static Meter meter;
+        public static System.Collections.IEnumerator Nun()
+        {
+            Result = ""; var a = Resources.FindObjectsOfTypeAll<Sync.Louder>().Select(x => x.GetComponent<AudioSource>()).FirstOrDefault(x => x.gameObject.activeInHierarchy && x.clip && x.spatialBlend < 0.5f); if (!a) { Result = "no source"; yield break; }
+            if (!meter) meter = new GameObject("meter").AddComponent<Meter>(); meter.Only = a.gameObject; int was = Time.captureFramerate; bool tape = AudioRenderer.Start(); Time.captureFramerate = 30; float vol = a.volume; int pumped = 0;
+            for (int i = 0; i < 150; i++)
+            {
+                yield return new WaitForEndOfFrame(); int n = tape ? AudioRenderer.GetSampleCountForCaptureFrame() * 2 : 0; if (n > 0) using (var b = new Unity.Collections.NativeArray<float>(n, Unity.Collections.Allocator.Temp)) { AudioRenderer.Render(b); pumped += n; }
+                if (i == 60) { a.volume = 1; a.Play(); }
+            }
+            a.Stop(); a.volume = vol; if (tape) AudioRenderer.Stop(); Time.captureFramerate = was; Result = $"measured {a.name}/{a.clip.name} at the ear peak={meter.Peak:0.000} tape={tape} samples={pumped} open={Hush}"; Object.Destroy(meter.gameObject); Hush = 0; AudioListener.volume = 0;
+        }
         public static string Mic()
         {
             var T = typeof(Sync.DirectMic); System.Reflection.FieldInfo F(string n) => HarmonyLib.AccessTools.Field(T, n);

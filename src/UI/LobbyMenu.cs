@@ -461,8 +461,8 @@ namespace NunMP.UI
                     int look = Characters.Mine;
                     Item("Your name", () => OpenPage(Page.Name), Short(Shown, 20));
                     Item("Your character", () => { looking = Characters.Of(Session.MySlot); OpenPage(Page.Look); }, look < Characters.All.Length ? Characters.All[Characters.Of(Session.MySlot)].name : "Any");
-                    var sk = Scenarios(); int now = Mathf.Max(0, sk.FindIndex(k => k.textureID == TextureSwapper.CurrentID));
-                    if (sk.Count > 0) Item("Scenario", () => { sk[(now + 1) % sk.Count].ChooseSkin(); Session.SendRoster(); }, LanguageManager.get_Localization(sk[now].displayName), host);
+                    var sk = Scenarios.Choice; int now = Mathf.Max(0, sk.FindIndex(k => k.textureID == TextureSwapper.CurrentID));
+                    if (sk.Count > 0) Item("Scenario", () => Scenarios.Pick(sk[(now + 1) % sk.Count]), LanguageManager.get_Localization(sk[now].displayName), host && sk.Count > 1);
                     Item("Difficulty", () => { DifficultyController.CurrentDifficulty = (DifficultyLevel)(((int)DifficultyController.CurrentDifficulty + 1) % 5); Session.SendRoster(); }, LanguageManager.get_Localization("menu_" + DifficultyController.CurrentDifficulty.ToString().ToLowerInvariant()), host);
                 }
                 Item("Extra options", () => OpenPage(Page.Extra), Rules.Changed || Session.Mode == NunMode.Id || RandomizeItemLocationsMode.RandomModeEnabled ? "In use" : "");
@@ -540,7 +540,6 @@ namespace NunMP.UI
             Session.Stop(); SteamLobby.Leave();
             if (playing) GameFlow.BackToMenu("You left the game");
         }
-        static List<SkinUI> Scenarios() => Resources.FindObjectsOfTypeAll<SkinUI>().Where(s => s.gameObject.scene.IsValid() && (s.GetIsUnlocked() || !Session.IsHost)).OrderBy(s => s.transform.GetSiblingIndex()).ToList();
 
         static readonly byte[] Spaces = { 0, 4, 5, 6, 8 };
         void ExtraPage()

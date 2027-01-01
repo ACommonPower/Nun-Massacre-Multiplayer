@@ -18,11 +18,21 @@ namespace NunMP.Sync
         static readonly Dictionary<byte, Held> held = new Dictionary<byte, Held>();
         static readonly Dictionary<string, byte> owner = new Dictionary<string, byte>();
         static string lastSent = "";
+        static readonly Dictionary<ItemInteractable, Vector3> sizes = new Dictionary<ItemInteractable, Vector3>();
+        static void Measure(UnityEngine.SceneManagement.Scene s)
+        {
+            sizes.Clear(); if (!Session.Active || s.name != GameFlow.GameScene) return;
+            foreach (var it in s.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<ItemInteractable>(true))) sizes[it] = it.InitialScale_Override.x > 0 ? it.InitialScale_Override : it.transform.localScale;
+        }
+        public static Vector3 Size(ItemInteractable it) => sizes.TryGetValue(it, out var s) && s.sqrMagnitude > 0 ? s : it.InitialScale.sqrMagnitude > 0 ? it.InitialScale : it.transform.localScale;
+
+        [HarmonyLib.HarmonyPatch(typeof(ItemInteractable), "Start")]
+        static class Sized { static System.Exception Finalizer(ItemInteractable __instance, System.Exception __exception) { if (GameFlow.InGame) __instance.InitialScale = Size(__instance); return __exception; } }
         static float next, nextFull;
 
         public static void Init()
         {
-            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, _) => { held.Clear(); owner.Clear(); loose.Clear(); lastSent = ""; };
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s, _) => { held.Clear(); owner.Clear(); loose.Clear(); lastSent = ""; Measure(s); };
             Session.PeerLeft += slot => { if (Session.IsHost && GameFlow.InGame) DropFor(slot); else held.Remove(slot); };
             Session.HostChanged += () =>
             {
@@ -215,7 +225,7 @@ namespace NunMP.Sync
             if (Mine(it)) return; Loosen(it); Thrown(it);
             it.gameObject.SetActive(true);
             it.transform.SetParent(null, true);
-            if (it.InitialScale.sqrMagnitude > 0) it.transform.localScale = it.InitialScale;
+            it.transform.localScale = Size(it);
             it.transform.SetPositionAndRotation(p, rot);
             it.CantPickUp = false; it.isBusy = false; it.PlacedInPuzzle = null;
             var flare = it.GetComponentInChildren<LensFlare>(true); if (flare) flare.gameObject.SetActive(true);
